@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlmodel import Session, select
 import stripe
@@ -248,7 +249,8 @@ async def webhook(request: Request, stripe_signature: str = Header(None)):
         'checkout.session.completed',
         'checkout.session.async_payment_succeeded',
     ]:
-        handle_credit_checkout(event['data']['object'])
+        # Blocking DB work and a row lock: keep it off the event loop.
+        await run_in_threadpool(handle_credit_checkout, event['data']['object'])
 
     # Handle the event
     if event['type'] in [

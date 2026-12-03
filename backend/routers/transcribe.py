@@ -45,13 +45,14 @@ async def transcribe_audio(
             # But for this specific model, it usually expects a URL or a file.
             # The python client handles file uploads automatically if you pass a file handle.
             
-            output = replicate.run(
-                "vaibhavs10/incredibly-fast-whisper:3ab86df6c8f54c11309d4d1f930ac292bad43ace52d10c80d87eb258b3c9f79c",
-                input={
-                    "audio": open(temp_audio_path, "rb"),
-                    "batch_size": 64
-                }
-            )
+            with open(temp_audio_path, "rb") as audio_file:
+                output = replicate.run(
+                    "vaibhavs10/incredibly-fast-whisper:3ab86df6c8f54c11309d4d1f930ac292bad43ace52d10c80d87eb258b3c9f79c",
+                    input={
+                        "audio": audio_file,
+                        "batch_size": 64
+                    }
+                )
             
             # The output model usually returns a dictionary with 'text' or chunks.
             # Let's inspect typical output. For this model it returns: 

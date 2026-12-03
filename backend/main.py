@@ -271,22 +271,22 @@ def calculate_outlier_score(video_view_count: int, channel_id: str):
 def run_download(video_id, task_id, user_id):
     video_url = f"https://www.youtube.com/watch?v={video_id}"
     
-    # Optimized options
-    ydl_opts = {
-        'format': 'bestvideo[height>=720][ext=mp4]+bestaudio[ext=m4a]/best[height>=720][ext=mp4]/best[ext=mp4]/best',
-        'outtmpl': str(TEMP_DIR / "%(title).100s-%(id)s.%(ext)s"), # Limit title length
-        'noplaylist': True,
-        'quiet': True,
-        'no_warnings': True,
-        'restrictfilenames': True, # Ensure ASCII filenames
-        # 'concurrent_fragment_downloads': 4, # Removed as it might cause throttling
-        'extractor_args': {'youtube': {'player_client': ['android', 'web']}}, # Use android client for better speed
-        'progress_hooks': [lambda d: progress_hook(d, task_id)],
-        'max_filesize': MAX_DOWNLOAD_BYTES,
-        'match_filter': yt_dlp.utils.match_filter_func(f"duration <=? {MAX_DOWNLOAD_SECONDS} & !is_live"),
-    }
-    
     try:
+        # Optimized options
+        ydl_opts = {
+            'format': 'bestvideo[height>=720][ext=mp4]+bestaudio[ext=m4a]/best[height>=720][ext=mp4]/best[ext=mp4]/best',
+            'outtmpl': str(TEMP_DIR / "%(title).100s-%(id)s.%(ext)s"), # Limit title length
+            'noplaylist': True,
+            'quiet': True,
+            'no_warnings': True,
+            'restrictfilenames': True, # Ensure ASCII filenames
+            # 'concurrent_fragment_downloads': 4, # Removed as it might cause throttling
+            'extractor_args': {'youtube': {'player_client': ['android', 'web']}}, # Use android client for better speed
+            'progress_hooks': [lambda d: progress_hook(d, task_id)],
+            'max_filesize': MAX_DOWNLOAD_BYTES,
+            'match_filter': yt_dlp.utils.match_filter_func(f"duration <=? {MAX_DOWNLOAD_SECONDS} & !is_live"),
+        }
+
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(video_url, download=True)
             filename = ydl.prepare_filename(info)

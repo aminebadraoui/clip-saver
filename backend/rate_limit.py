@@ -26,7 +26,7 @@ DEFAULT_LIMITS = {
     "capture": (20, 200, 1000),      # yt-dlp + ffmpeg
     "cleanup": (30, 200, 2000),
     "viral": (5, 40, 1000),          # cache misses are capped separately below
-    "viral_quota": (2, 5, 18),       # 400+ YouTube quota units per cache miss
+    "viral_quota": (2, 3, 18),       # 400+ YouTube quota units per cache miss
     "trending": (20, 200, 5000),
     "transcribe": (5, 50, 500),      # Replicate Whisper
 }

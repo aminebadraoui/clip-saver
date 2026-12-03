@@ -75,6 +75,8 @@ class CreditService:
         """
         user = session.exec(
             select(User).where(User.id == user_id).with_for_update()
+            # Reload even if the session already holds this row, or the balance is stale.
+            .execution_options(populate_existing=True)
         ).first()
         if not user:
             raise ValueError(f"User {user_id} not found")

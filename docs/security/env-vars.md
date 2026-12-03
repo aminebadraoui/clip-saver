@@ -24,7 +24,7 @@ Without them a paid credit pack is never credited.
 | `RATE_LIMIT_CAPTURE` | `20,200,1000` | thumbnail capture (yt-dlp + ffmpeg) |
 | `RATE_LIMIT_CLEANUP` | `30,200,2000` | temp file delete |
 | `RATE_LIMIT_VIRAL` | `5,40,1000` | viral search requests |
-| `RATE_LIMIT_VIRAL_QUOTA` | `2,5,18` | viral searches that reach YouTube (cache misses, 400+ quota units each) |
+| `RATE_LIMIT_VIRAL_QUOTA` | `2,3,18` | viral searches that reach YouTube (cache misses, 400+ quota units each) |
 | `RATE_LIMIT_TRENDING` | `20,200,5000` | trending keywords |
 | `RATE_LIMIT_TRANSCRIBE` | `5,50,500` | Replicate Whisper |
 | `MAX_DOWNLOAD_BYTES` | `524288000` | per downloaded format |

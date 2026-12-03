@@ -5,9 +5,11 @@ import time
 from types import SimpleNamespace
 
 import stripe
-from sqlmodel import select
+from sqlmodel import Session, select
 
+from database import engine
 from models import CreditTransaction, User
+from services.credit_service import CreditService
 
 WEBHOOK_SECRET = "whsec_test_dummy"
 
@@ -73,6 +75,19 @@ def test_paid_webhook_grants_exactly_once(client, db, alice):
     assert send_event(client, paid_checkout(alice), "checkout.session.async_payment_succeeded").status_code == 200
     assert balance(db, alice) == 100 + 550
     assert len(db.exec(select(CreditTransaction)).all()) == 1
+
+
+def test_grant_does_not_overwrite_a_concurrent_balance_change(db, alice):
+    with Session(engine) as session:
+        held = session.get(User, alice.id)       # loaded before the other write
+        assert held.credit_balance == 100
+        with Session(engine) as other:
+            user = other.get(User, alice.id)
+            user.credit_balance += 50
+            other.add(user)
+            other.commit()
+        CreditService.grant_purchase(session, alice.id, 30, "pack", "pi_stale")
+    assert balance(db, alice) == 180
 
 
 def test_webhook_ignores_unpaid_wrong_amount_and_other_checkouts(client, db, alice):
