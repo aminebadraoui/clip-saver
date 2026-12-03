@@ -11,10 +11,10 @@ import time
 import pytest
 from jose import jwt
 
-from conftest import BACKEND, now_ms
+from conftest import BACKEND, REPLICATE_FIXTURE_BYTES, now_ms
 from models import AsyncJob
 
-KEY = b"test-replicate-signing-key"
+KEY = REPLICATE_FIXTURE_BYTES
 
 
 def signed_headers(body: bytes, key=KEY, timestamp=None):

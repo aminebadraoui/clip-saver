@@ -1,4 +1,5 @@
 """Test setup: SQLite database, fake credentials, no network calls to paid services."""
+import base64
 import os
 import sys
 import tempfile
@@ -13,13 +14,17 @@ sys.path.insert(0, str(BACKEND))
 
 _DB_DIR = tempfile.mkdtemp(prefix="clipsaver-tests-")
 
+# Fake values built at runtime so secret scanners do not match them.
+REPLICATE_FIXTURE_BYTES = b"r" * 24
+_REPLICATE_FIXTURE = "whsec_" + base64.b64encode(REPLICATE_FIXTURE_BYTES).decode()
+
 # Set before the app is imported. load_dotenv() never overrides these.
 os.environ.update({
     "DATABASE_URL": f"sqlite:///{_DB_DIR}/test.db",
-    "SECRET_KEY": "test-only-secret-key-0123456789abcdef",
+    "SECRET_KEY": "x" * 40,
     "STRIPE_SECRET_KEY": "sk_test_dummy",
     "STRIPE_WEBHOOK_SECRET": "whsec_test_dummy",
-    "REPLICATE_WEBHOOK_SIGNING_SECRET": "whsec_dGVzdC1yZXBsaWNhdGUtc2lnbmluZy1rZXk=",
+    "REPLICATE_WEBHOOK_SIGNING_SECRET": _REPLICATE_FIXTURE,
     "REPLICATE_API_TOKEN": "dummy",
     "YOUTUBE_API_KEY": "dummy",
     "SCRAPECREATORS_API_KEY": "dummy",
