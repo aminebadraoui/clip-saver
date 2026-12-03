@@ -1,15 +1,20 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlmodel import Session, select
 import stripe
+import json
 import os
 import time
+import uuid
 from typing import Optional
 from pydantic import BaseModel
 
 from database import get_session
 from models import User
 from auth import get_current_user
+from routers.credits import find_package
+from services.credit_service import CreditService
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -217,33 +222,35 @@ async def sync_subscription(
         print(f"Error syncing subscription: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/debug-activate")
-async def debug_activate_subscription(current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
-    """Temporary debug endpoint to manually active subscription"""
-    print(f"Manually activating subscription for {current_user.email}")
-    current_user.subscription_status = "active"
-    current_user.stripe_customer_id = "debug_customer_id" 
-    session.add(current_user)
-    session.commit()
-    session.refresh(current_user)
-    return {"status": "activated", "user": current_user}
-
 @router.post("/webhook")
 async def webhook(request: Request, stripe_signature: str = Header(None)):
     payload = await request.body()
-    print(f"Received Webhook! Signature: {stripe_signature[:10]}...") 
-    
+    if not STRIPE_WEBHOOK_SECRET:
+        print("Webhook Error: STRIPE_WEBHOOK_SECRET is not configured")
+        raise HTTPException(status_code=503, detail="Webhook not configured")
+    if not stripe_signature:
+        raise HTTPException(status_code=400, detail="Missing signature")
+
     try:
-        event = stripe.Webhook.construct_event(
+        stripe.Webhook.construct_event(
             payload, stripe_signature, STRIPE_WEBHOOK_SECRET
         )
-        print(f"Webhook event constructed: {event['type']}")
+        # Work on plain dicts: newer StripeObject has no dict-style .get()
+        event = json.loads(payload)
+        print(f"Webhook event verified: {event['type']}")
     except ValueError as e:
         print(f"Webhook Error: Invalid payload - {e}")
         raise HTTPException(status_code=400, detail="Invalid payload")
     except stripe.error.SignatureVerificationError as e:
         print(f"Webhook Error: Invalid signature - {e}")
         raise HTTPException(status_code=400, detail="Invalid signature")
+
+    if event['type'] in [
+        'checkout.session.completed',
+        'checkout.session.async_payment_succeeded',
+    ]:
+        # Blocking DB work and a row lock: keep it off the event loop.
+        await run_in_threadpool(handle_credit_checkout, event['data']['object'])
 
     # Handle the event
     if event['type'] in [
@@ -256,6 +263,43 @@ async def webhook(request: Request, stripe_signature: str = Header(None)):
         await handle_subscription_change(subscription)
     
     return JSONResponse({"status": "success"})
+
+def handle_credit_checkout(checkout):
+    """Grant credits for a paid one-off credit checkout. Subscriptions are ignored."""
+    metadata = checkout.get("metadata") or {}
+    if checkout.get("mode") != "payment" or metadata.get("kind") != "credits":
+        return
+    if checkout.get("payment_status") != "paid":
+        # Delayed payment methods: wait for async_payment_succeeded.
+        return
+
+    session_id = checkout.get("id")
+    package = find_package(metadata.get("package_id"))
+    try:
+        user_id = uuid.UUID(metadata.get("user_id", ""))
+    except ValueError:
+        user_id = None
+    reference = checkout.get("payment_intent") or session_id
+    if not package or not user_id or not reference:
+        print(f"Credit checkout {session_id}: invalid metadata, nothing granted")
+        return
+    if checkout.get("currency") != "usd" or checkout.get("amount_total") != round(package.price * 100):
+        print(f"Credit checkout {session_id}: amount does not match package {package.id}, nothing granted")
+        return
+
+    from database import engine
+
+    with Session(engine) as session:
+        if not session.get(User, user_id):
+            print(f"Credit checkout {session_id}: unknown user, nothing granted")
+            return
+        CreditService.grant_purchase(
+            session,
+            user_id=user_id,
+            amount=package.credits + package.bonus_credits,
+            description=f"Purchased {package.name}",
+            payment_reference=reference,
+        )
 
 async def handle_subscription_change(subscription):
     from database import engine

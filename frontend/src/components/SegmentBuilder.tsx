@@ -1,3 +1,5 @@
+import { API_URL } from "@/config";
+import { getHeaders } from "@/utils/storage";
 import { useState, useEffect, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import YouTube, { type YouTubePlayer, type YouTubeProps } from 'react-youtube';
@@ -154,9 +156,9 @@ export function SegmentBuilder({ videoId, videoTitle, thumbnail, onSave, tags = 
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout
 
-        fetch('/api/capture-thumbnail', {
+        fetch(`${API_URL}/api/capture-thumbnail`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getHeaders(),
             body: JSON.stringify({
                 videoId,
                 timestamp: startNum
@@ -172,7 +174,7 @@ export function SegmentBuilder({ videoId, videoTitle, thumbnail, onSave, tags = 
                 if (data.url) {
                     setSegments(prev => prev.map(s =>
                         s.id === newSegmentId
-                            ? { ...s, thumbnail: data.url, isThumbnailLoading: false }
+                            ? { ...s, thumbnail: `${API_URL}${data.url}`, isThumbnailLoading: false }
                             : s
                     ));
                 } else {
