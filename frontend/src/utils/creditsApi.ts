@@ -26,7 +26,7 @@ export interface CreditPackage {
 }
 
 const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
+    const token = localStorage.getItem('clipcoba_token');
     return {
         'Content-Type': 'application/json',
         ...(token && { Authorization: `Bearer ${token}` }),
@@ -67,19 +67,17 @@ export const creditsApi = {
         return response.json();
     },
 
-    // Purchase credits
+    // Start a Stripe Checkout for a package; credits arrive via the Stripe webhook
     async purchase(packageId: string): Promise<{
-        success: boolean;
-        credits_added: number;
-        new_balance: number;
-        transaction_id: string;
+        checkout_url: string;
+        session_id: string;
     }> {
         const response = await fetch(`${API_BASE_URL}/api/credits/purchase`, {
             method: 'POST',
             headers: getAuthHeaders(),
             body: JSON.stringify({ package_id: packageId }),
         });
-        if (!response.ok) throw new Error('Failed to purchase credits');
+        if (!response.ok) throw new Error('Failed to start checkout');
         return response.json();
     },
 };

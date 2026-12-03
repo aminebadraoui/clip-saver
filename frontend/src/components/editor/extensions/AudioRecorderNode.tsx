@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Mic, Square, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { API_URL } from '@/config';
 
 export const AudioRecorderNode = (props: NodeViewProps) => {
     const [isRecording, setIsRecording] = useState(false);
@@ -58,10 +59,9 @@ export const AudioRecorderNode = (props: NodeViewProps) => {
             // Append with filename ending in .webm so backend knows extension
             formData.append('audio', audioBlob, 'recording.webm');
 
-            const token = localStorage.getItem('token');
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+            const token = localStorage.getItem('clipcoba_token');
 
-            const response = await fetch(`${API_BASE_URL}/api/transcribe/`, {
+            const response = await fetch(`${API_URL}/api/transcribe/`, {
                 method: 'POST',
                 headers: {
                     ...(token && { Authorization: `Bearer ${token}` }),

@@ -63,6 +63,10 @@ pip install -r requirements.txt
 The backend uses a `.env` file located at `backend/.env`. Verify the following variables are set:
 
 ```env
+# Auth (required, at least 32 characters; see docs/security/env-vars.md)
+SECRET_KEY=<openssl rand -hex 32>
+REPLICATE_WEBHOOK_SIGNING_SECRET=<whsec_ from Replicate>
+
 # YouTube API
 YOUTUBE_API_KEY=<your-youtube-api-key>
 
@@ -138,13 +142,13 @@ The backend server will start at `http://localhost:8000`
 Open your browser and navigate to:
 - **API Documentation**: http://localhost:8000/docs
 - **Alternative Docs**: http://localhost:8000/redoc
-- **Health Check**: http://localhost:8000/api/info?videoId=dQw4w9WgXcQ
+- **Offline tests**: `pip install -r requirements-dev.txt && pytest` (from `backend/`)
 
 ### 4. Test Core Backend Endpoints
 
 #### Test Video Info Endpoint
 ```bash
-curl "http://localhost:8000/api/info?videoId=dQw4w9WgXcQ"
+curl -H "Authorization: Bearer <subscriber-token>" "http://localhost:8000/api/info?videoId=dQw4w9WgXcQ"
 ```
 
 Expected response: JSON with video metadata (title, thumbnail, duration, etc.)
@@ -164,7 +168,7 @@ curl -X POST "http://localhost:8000/api/auth/login" \
 
 #### Test Viral Videos Endpoint
 ```bash
-curl "http://localhost:8000/api/youtube/viral?timeFilter=today&maxResults=10"
+curl -H "Authorization: Bearer <subscriber-token>" "http://localhost:8000/api/youtube/viral?timeFilter=today&maxResults=10"
 ```
 
 ### 5. Test AI Workflows
@@ -500,7 +504,7 @@ Use this checklist to ensure comprehensive testing:
 brew install apache-bench
 
 # Test endpoint performance
-ab -n 1000 -c 10 http://localhost:8000/api/info?videoId=dQw4w9WgXcQ
+ab -n 1000 -c 10 http://localhost:8000/openapi.json
 ```
 
 ### Monitor Resource Usage

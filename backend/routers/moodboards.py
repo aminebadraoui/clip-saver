@@ -141,6 +141,12 @@ async def delete_moodboard(
     images = session.exec(select(Image).where(Image.moodboard_id == moodboard.id)).all()
     
     for image in images:
+        # Another user's image (linked before ownership was checked) is only detached.
+        if image.user_id != current_user.id:
+            image.moodboard_id = None
+            session.add(image)
+            continue
+
         # 2. Delete tag links for each image
         for link in session.exec(select(ImageTagLink).where(ImageTagLink.image_id == image.id)).all():
             session.delete(link)
@@ -172,7 +178,7 @@ async def add_spark_to_moodboard(
         raise HTTPException(status_code=404, detail="Moodboard not found")
         
     spark = session.get(Spark, request.item_id)
-    if not spark:
+    if not spark or spark.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Spark not found")
         
     # Check if already linked
@@ -212,9 +218,11 @@ async def get_moodboard_sparks(
     if not moodboard or moodboard.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Moodboard not found")
     
-    # Explicitly join via the link table if needed, or rely on relationship
-    # Since relationship is lazy, accessing it triggers a query if session is active
-    return moodboard.sparks
+    return session.exec(
+        select(Spark)
+        .join(MoodboardSparkLink, MoodboardSparkLink.spark_id == Spark.id)
+        .where(MoodboardSparkLink.moodboard_id == moodboard.id, Spark.user_id == current_user.id)
+    ).all()
 
 @router.post("/{moodboard_id}/clips")
 async def add_clip_to_moodboard(
@@ -228,7 +236,7 @@ async def add_clip_to_moodboard(
         raise HTTPException(status_code=404, detail="Moodboard not found")
         
     clip = session.get(Clip, request.item_id)
-    if not clip:
+    if not clip or clip.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Clip not found")
         
     # Check if already linked
@@ -268,6 +276,10 @@ async def get_moodboard_clips(
     if not moodboard or moodboard.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Moodboard not found")
         
-    return moodboard.clips
+    return session.exec(
+        select(Clip)
+        .join(MoodboardClipLink, MoodboardClipLink.clip_id == Clip.id)
+        .where(MoodboardClipLink.moodboard_id == moodboard.id, Clip.user_id == current_user.id)
+    ).all()
 
 

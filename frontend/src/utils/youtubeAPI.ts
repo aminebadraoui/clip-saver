@@ -1,5 +1,6 @@
 import type { ViralVideo, TimeFilter, ViralVideosResponse } from "@/types/youtube";
 import { API_URL } from "@/config";
+import { getHeaders } from "@/utils/storage";
 
 const API_BASE_URL = `${API_URL}/api`;
 
@@ -11,7 +12,8 @@ export async function fetchViralVideos(
     try {
         const queryParam = query ? `&q=${encodeURIComponent(query)}` : "";
         const response = await fetch(
-            `${API_BASE_URL}/youtube/viral?timeFilter=${timeFilter}&maxResults=${maxResults}${queryParam}`
+            `${API_BASE_URL}/youtube/viral?timeFilter=${timeFilter}&maxResults=${maxResults}${queryParam}`,
+            { headers: getHeaders() }
         );
 
         if (!response.ok) {
@@ -29,7 +31,7 @@ export async function fetchViralVideos(
 
 export async function fetchTrendingKeywords(): Promise<string[]> {
     try {
-        const response = await fetch(`${API_BASE_URL}/youtube/trending-keywords`);
+        const response = await fetch(`${API_BASE_URL}/youtube/trending-keywords`, { headers: getHeaders() });
 
         if (!response.ok) {
             const error = await response.json();
