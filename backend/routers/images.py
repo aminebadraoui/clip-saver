@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlmodel import Session, select, or_
 from typing import List, Optional
 from database import get_session
-from models import Image, User, Tag, ImageTagLink, Space
+from models import Image, User, Tag, ImageTagLink, Space, Moodboard
 from auth import get_current_user
 from dependencies import get_current_space
 from pydantic import BaseModel
@@ -40,6 +40,11 @@ async def create_image(
     # Extract space_id from the Space object
     space_id = current_space.id if current_space else None
     
+    if image_data.moodboard_id:
+        moodboard = session.get(Moodboard, image_data.moodboard_id)
+        if not moodboard or moodboard.user_id != current_user.id:
+            raise HTTPException(status_code=404, detail="Moodboard not found")
+
     # Extract domain from source URL
     source_domain = None
     if image_data.source_url:

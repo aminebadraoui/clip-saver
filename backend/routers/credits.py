@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
 from typing import List
 from pydantic import BaseModel
+import os
+import stripe
 import time
 
 from database import get_session
@@ -94,40 +96,67 @@ def get_pricing():
     return CREDIT_PACKAGES
 
 
+def find_package(package_id: str):
+    return next((p for p in CREDIT_PACKAGES if p.id == package_id), None)
+
+
 @router.post("/purchase")
 def purchase_credits(
     purchase: PurchaseRequest,
-    session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Purchase credits (Stripe integration placeholder)."""
-    # Find package
-    package = next((p for p in CREDIT_PACKAGES if p.id == purchase.package_id), None)
-    
+    """Start a one-off Stripe Checkout for a credit package.
+
+    No credits are granted here. They are added by the signature-verified
+    Stripe webhook (/billing/webhook) once the payment succeeds.
+    """
+    package = find_package(purchase.package_id)
+
     if not package:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Package not found"
         )
-    
-    # TODO: Integrate with Stripe
-    # For now, just add credits directly (for testing)
-    
-    credit_service = CreditService()
+
+    api_key = os.getenv("STRIPE_SECRET_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Payments are not configured"
+        )
+
+    client_url = os.getenv("CLIENT_URL", "http://localhost:5173")
     total_credits = package.credits + package.bonus_credits
-    
-    transaction = credit_service.add_credits(
-        session=session,
-        user_id=current_user.id,
-        amount=total_credits,
-        transaction_type="purchase",
-        description=f"Purchased {package.name}",
-        stripe_payment_intent_id=None  # Will be set by Stripe webhook
-    )
-    
-    return {
-        "success": True,
-        "credits_added": total_credits,
-        "new_balance": credit_service.get_balance(session, current_user.id),
-        "transaction_id": str(transaction.id)
+    metadata = {
+        "kind": "credits",
+        "user_id": str(current_user.id),
+        "package_id": package.id,
     }
+
+    try:
+        checkout = stripe.checkout.Session.create(
+            api_key=api_key,
+            mode="payment",
+            customer_email=current_user.email,
+            client_reference_id=str(current_user.id),
+            line_items=[{
+                "price_data": {
+                    "currency": "usd",
+                    "unit_amount": round(package.price * 100),
+                    "product_data": {"name": f"{package.name} ({total_credits} credits)"},
+                },
+                "quantity": 1,
+            }],
+            metadata=metadata,
+            payment_intent_data={"metadata": metadata},
+            success_url=f"{client_url}/settings?credits=success",
+            cancel_url=f"{client_url}/settings?credits=canceled",
+        )
+    except Exception as e:
+        print(f"Error creating credit checkout session: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not start checkout"
+        )
+
+    return {"checkout_url": checkout.url, "session_id": checkout.id}

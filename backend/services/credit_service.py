@@ -61,6 +61,43 @@ class CreditService:
         return transaction
     
     @staticmethod
+    def grant_purchase(
+        session: Session,
+        user_id: uuid.UUID,
+        amount: int,
+        description: str,
+        payment_reference: str,
+    ) -> Optional[CreditTransaction]:
+        """Add paid credits exactly once per Stripe payment.
+
+        The user row is locked first so concurrent deliveries of the same event
+        queue up behind each other. Returns None if already granted.
+        """
+        user = session.exec(
+            select(User).where(User.id == user_id).with_for_update()
+        ).first()
+        if not user:
+            raise ValueError(f"User {user_id} not found")
+
+        existing = session.exec(
+            select(CreditTransaction)
+            .where(CreditTransaction.stripe_payment_intent_id == payment_reference)
+            .where(CreditTransaction.transaction_type == "purchase")
+        ).first()
+        if existing:
+            session.rollback()
+            return None
+
+        return CreditService.add_credits(
+            session=session,
+            user_id=user_id,
+            amount=amount,
+            transaction_type="purchase",
+            description=description,
+            stripe_payment_intent_id=payment_reference,
+        )
+
+    @staticmethod
     def deduct_credits(
         session: Session,
         user_id: uuid.UUID,

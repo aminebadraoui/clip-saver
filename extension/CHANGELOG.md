@@ -2,6 +2,11 @@
 
 All notable changes to the Clip Coba extension will be documented in this file.
 
+## [1.3.1] - 2026-12-03
+
+### Changed
+- Video info requests now send the signed-in user's token (`/api/info` requires an active subscription).
+
 ## [1.3.0] - 2026-01-25
 
 ### Added

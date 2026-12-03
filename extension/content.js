@@ -120,9 +120,8 @@ async function createTag(name, color = "#cc0000") {
 }
 
 async function fetchVideoInfo(videoId) {
-    // Public endpoint, no auth needed usually? Backend says /api/info.
-    // Check main.py: @app.get("/api/info"). No Depends(auth). So correct.
-    try { const res = await fetch(`${API_BASE}/info?videoId=${videoId}`); if (res.ok) return await res.json(); } catch (e) { console.error("Backend info fetch failed", e); } return null;
+    // /api/info requires a signed-in subscriber. Without it we keep the data scraped from the page.
+    try { const res = await fetchWithAuth(`${API_BASE}/info?videoId=${encodeURIComponent(videoId)}`); if (res.ok) return await res.json(); } catch (e) { console.error("Backend info fetch failed", e); } return null;
 }
 
 // --- Transcript Helper ---
