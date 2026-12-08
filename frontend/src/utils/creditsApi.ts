@@ -1,3 +1,4 @@
+import { track } from '../lib/analytics';
 /**
  * API client for credit management
  */
@@ -78,6 +79,7 @@ export const creditsApi = {
             body: JSON.stringify({ package_id: packageId }),
         });
         if (!response.ok) throw new Error('Failed to start checkout');
+        track('checkout_start', { pack: packageId, source: 'credits' });
         return response.json();
     },
 };

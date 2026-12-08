@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ export function RegisterPage() {
             const data = await response.json();
 
             // Auto-login if token is present
+            track('signup', { source: 'web' });
             if (data.access_token) {
                 login(data.access_token, data.refresh_token, { id: data.id, email: data.email });
                 // login function already navigates to dashboard
