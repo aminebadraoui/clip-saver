@@ -18,6 +18,9 @@ from sqlalchemy.exc import IntegrityError
 # Load environment variables first
 load_dotenv()
 
+import observability
+observability.init_sentry()
+
 import threading
 import time
 import json
@@ -130,6 +133,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(observability.router)
 app.include_router(ideation_router.router)
 app.include_router(billing_router.router)
 app.include_router(users_router.router)
