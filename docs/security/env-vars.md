@@ -34,3 +34,16 @@ Without them a paid credit pack is never credited.
 | `MAX_TRANSCRIBE_BYTES` | `26214400` | audio upload size |
 
 Limits are kept in memory in the single uvicorn process and reset on restart.
+
+## Sentry (MNF-729)
+
+| Variable | Where | Meaning |
+|---|---|---|
+| `SENTRY_DSN` | backend | Sentry DSN. Unset = Sentry off (no-op). `send_default_pii` is always false. |
+| `APP_ENV` (or `ENV`) | backend | Sentry environment tag (`development`, `dev`, `production`). Also disables `/api/health/sentry-test` when `production`. |
+| `SENTRY_RELEASE`, `SENTRY_TRACES_SAMPLE_RATE` | backend | Optional. Traces default to 0. |
+| `VITE_SENTRY_DSN` | frontend (build time) | Sentry DSN for the web app. Unset = off. |
+| `VITE_APP_ENV` | frontend (build time) | Sentry environment; defaults to the Vite mode. |
+
+Proof an error arrives (non-production only):
+`curl -X POST $API/api/health/sentry-test -H "Authorization: Bearer $TOKEN"` (any signed-in user) returns 500 and one event in Sentry.
