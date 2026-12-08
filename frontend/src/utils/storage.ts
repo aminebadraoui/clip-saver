@@ -1,3 +1,4 @@
+import { trackActivatedOnce } from '@/lib/analytics';
 import type { Clip } from "@/types/clip";
 
 import type { Tag } from "@/types/tag";
@@ -49,6 +50,12 @@ export const saveClip = async (clip: Clip): Promise<void> => {
         body: JSON.stringify(clip),
     });
     if (!response.ok) throw new Error('Failed to save clip');
+    try {
+        const userId = JSON.parse(localStorage.getItem('clipcoba_user') || 'null')?.id;
+        trackActivatedOnce(userId);
+    } catch {
+        // analytics only
+    }
 };
 
 export const saveClips = async (clips: Clip[]): Promise<void> => {

@@ -8,7 +8,7 @@ import json
 
 from database import get_session
 from models import VideoIdeation, User, Clip, Space, AsyncJob
-from auth import get_current_user
+from auth import get_current_user, get_active_subscriber
 from dependencies import get_current_space, get_current_space_optional
 from ai_agent import (
     fetch_transcript, 
@@ -133,7 +133,7 @@ async def delete_ideation(
 @router.post("/clips/{clip_id}/outline")
 async def generate_outline(
     clip_id: uuid.UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_active_subscriber),
     session: Session = Depends(get_session)
 ):
     clip = session.exec(select(Clip).where(Clip.id == clip_id, Clip.user_id == user.id)).first()
@@ -185,7 +185,7 @@ async def generate_outline(
 @router.post("/generate-titles")
 async def generate_titles_endpoint(
     concept_data: Dict[str, Any], 
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_active_subscriber),
     session: Session = Depends(get_session)
 ):
     """
@@ -228,7 +228,7 @@ async def generate_titles_endpoint(
 @router.post("/readapt-outline")
 async def readapt_outline_endpoint(
     payload: Dict[str, Any],
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_active_subscriber),
     session: Session = Depends(get_session)
 ):
     """
@@ -274,7 +274,7 @@ async def readapt_outline_endpoint(
 @router.post("/generate-script")
 async def generate_script_endpoint(
     payload: Dict[str, Any],
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_active_subscriber),
     session: Session = Depends(get_session)
 ):
     """
@@ -321,7 +321,7 @@ async def generate_script_endpoint(
 @router.post("/generate-thumbnails")
 async def generate_thumbnails_endpoint(
     payload: Dict[str, Any],
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_active_subscriber),
     session: Session = Depends(get_session)
 ):
     """

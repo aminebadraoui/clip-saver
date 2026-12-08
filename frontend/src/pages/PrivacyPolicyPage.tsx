@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/Logo';
 import { ArrowLeft } from 'lucide-react';
+import { SUPPORT_EMAIL } from '@/legal';
+import { LegalFooterLinks } from '@/components/LegalLayout';
 
+// DRAFT, NOT YET REVIEWED by a lawyer. Not legal advice. Owner must review before publishing.
 export const PrivacyPolicyPage = () => {
     const navigate = useNavigate();
 
@@ -29,7 +32,7 @@ export const PrivacyPolicyPage = () => {
                     <div className="prose prose-invert max-w-none space-y-8 text-white">
                         <section>
                             <p className="lead text-xl text-white">
-                                Last updated: December 19, 2025
+                                Draft, not yet reviewed. Last updated: December 19, 2025
                             </p>
                             <p className="text-white">
                                 At Clip Coba, we value your privacy. This Privacy Policy explains how we collect, use, and protect your information when you use our website and Chrome Extension.
@@ -80,7 +83,7 @@ export const PrivacyPolicyPage = () => {
                         <section>
                             <h2 className="text-2xl font-semibold mb-4 text-white">6. Contact Us</h2>
                             <p className="text-white">
-                                If you have any questions about this Privacy Policy, please contact us at support@clipcoba.com.
+                                If you have any questions about this Privacy Policy, please contact us at {SUPPORT_EMAIL}.
                             </p>
                         </section>
                     </div>
@@ -90,6 +93,7 @@ export const PrivacyPolicyPage = () => {
             <footer className="border-t py-8">
                 <div className="container mx-auto px-4 text-center text-muted-foreground text-sm">
                     <p>&copy; {new Date().getFullYear()} ClipCoba. All rights reserved.</p>
+                    <LegalFooterLinks className="justify-center mt-2" />
                 </div>
             </footer>
         </div>

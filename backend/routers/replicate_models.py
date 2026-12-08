@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from database import get_session
 from models import User, ReplicateModelCache
-from auth import get_current_user
+from auth import get_current_user, get_active_subscriber
 from services.replicate_service import ReplicateService
 
 
@@ -77,7 +77,7 @@ def get_model(
 @router.post("/models/refresh", status_code=status.HTTP_204_NO_CONTENT)
 def refresh_models(
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_active_subscriber)
 ):
     """Refresh model cache (admin only - add permission check in production)."""
     # TODO: Add admin permission check

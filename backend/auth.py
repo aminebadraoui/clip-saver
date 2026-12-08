@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Optional
+import os
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status, Query
@@ -8,8 +9,10 @@ from sqlmodel import Session, select
 from database import get_session
 from models import User
 
-# Secret key for JWT signing (should be in env vars in production)
-SECRET_KEY = "supersecretkey"
+# Secret key for JWT signing. Required from the environment, no default.
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY or len(SECRET_KEY) < 32:
+    raise RuntimeError("SECRET_KEY must be set in the environment (at least 32 characters)")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 7 days
 

@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ export function RegisterPage() {
             const data = await response.json();
 
             // Auto-login if token is present
+            track('signup', { source: 'web' });
             if (data.access_token) {
                 login(data.access_token, data.refresh_token, { id: data.id, email: data.email });
                 // login function already navigates to dashboard
@@ -164,7 +166,7 @@ export function RegisterPage() {
                             Already have an account? <Link to="/login" className="text-primary hover:underline">Login</Link>
                         </p>
                         <p className="text-xs text-muted-foreground text-center mt-2">
-                            By registering, you agree to our <Link to="/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>
+                            By registering, you agree to our <Link to="/terms" className="text-primary hover:underline">Terms</Link> and <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>. Need help? <Link to="/support" className="text-primary hover:underline">Support</Link>
                         </p>
                     </CardFooter>
                 </form>

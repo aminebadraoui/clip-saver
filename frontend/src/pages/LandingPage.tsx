@@ -2,8 +2,10 @@
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/Logo';
-import { Sparkles, Youtube, PenTool, FolderOpen } from 'lucide-react';
+import { Check, Sparkles, Youtube, PenTool, FolderOpen } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { PRO_PLAN } from '@/legal';
+import { LegalFooterLinks } from '@/components/LegalLayout';
 import { useEffect } from "react";
 
 export const LandingPage = () => {
@@ -134,15 +136,33 @@ export const LandingPage = () => {
                         </div>
                     </div>
                 </div>
+
+                {/* Pricing */}
+                <section id="pricing" className="container mx-auto px-6 relative z-10 mt-24">
+                    <h2 className="text-3xl font-bold text-center mb-8">Simple pricing</h2>
+                    <div className="max-w-sm mx-auto p-8 rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md">
+                        <h3 className="text-lg font-bold mb-2">{PRO_PLAN.name}</h3>
+                        <div className="flex items-baseline gap-1 mb-6">
+                            <span className="text-4xl font-bold">{PRO_PLAN.price}</span>
+                            <span className="text-muted-foreground">{PRO_PLAN.interval}</span>
+                        </div>
+                        <ul className="space-y-3 text-sm mb-8">
+                            {PRO_PLAN.features.map((f) => (
+                                <li key={f} className="flex items-center gap-2"><Check className="w-4 h-4 text-green-500" />{f}</li>
+                            ))}
+                        </ul>
+                        <Button className="w-full rounded-full" size="lg" onClick={() => navigate('/register')}>
+                            Sign up
+                        </Button>
+                    </div>
+                </section>
             </main>
 
             {/* Simple Footer */}
             <footer className="border-t border-white/5 py-8 mt-auto">
                 <div className="container mx-auto px-6 text-center text-muted-foreground text-sm flex flex-col md:flex-row items-center justify-between gap-4">
                     <p>&copy; {new Date().getFullYear()} ClipCoba</p>
-                    <button onClick={() => navigate('/privacy-policy')} className="hover:text-primary transition-colors">
-                        Privacy Policy
-                    </button>
+                    <LegalFooterLinks />
                 </div>
             </footer>
         </div>

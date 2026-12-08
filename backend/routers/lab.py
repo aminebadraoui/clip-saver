@@ -3,7 +3,7 @@ from typing import List, Optional
 from sqlmodel import Session, select
 from database import get_session
 from models import User, Clip, TitleTemplate, ThumbnailTemplate, ScriptTemplate, TitleTemplateClipLink, ThumbnailTemplateClipLink, ScriptTemplateClipLink
-from auth import get_current_user
+from auth import get_current_user, get_active_subscriber
 from ai_agent import extract_script_structure, extract_title_structure, extract_thumbnail_description, summarize_video, fetch_transcript_scrapecreators
 from pydantic import BaseModel
 import uuid
@@ -21,17 +21,42 @@ class SaveTemplateRequest(BaseModel):
     category: str = "General"
     sourceClipId: Optional[str] = None
 
+# --- Ownership helpers ---
+
+def get_owned_clip(session: Session, clip_id: str, user: User) -> Clip:
+    """Load a clip only if it belongs to the current user (404 otherwise)."""
+    try:
+        clip_uuid = uuid.UUID(str(clip_id))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Clip not found")
+    clip = session.exec(select(Clip).where(Clip.id == clip_uuid, Clip.user_id == user.id)).first()
+    if not clip:
+        raise HTTPException(status_code=404, detail="Clip not found")
+    return clip
+
+def get_owned_template(session: Session, model, link_model, clip: Clip, user: User):
+    """The current user's template already linked to this clip, if any."""
+    return session.exec(
+        select(model)
+        .join(link_model, link_model.template_id == model.id)
+        .where(link_model.clip_id == clip.id, model.user_id == user.id)
+    ).first()
+
+def own_sources(template, user: User):
+    return [
+        {"id": str(s.id), "title": s.title, "thumbnail": s.thumbnail}
+        for s in template.sources if s.user_id == user.id
+    ]
+
 # --- Extraction Endpoints ---
 
 @router.post("/transcript/fetch")
-async def fetch_transcript_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+async def fetch_transcript_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
     """
     Explicitly fetches and saves the transcript. 
     Used for the "Loading Script..." UI phase before summary/extraction.
     """
-    clip = session.get(Clip, request.clipId)
-    if not clip:
-        raise HTTPException(status_code=404, detail="Clip not found")
+    clip = get_owned_clip(session, request.clipId, user)
 
     if clip.transcript:
         return {"status": "exists", "transcript": clip.transcript}
@@ -56,10 +81,8 @@ async def fetch_transcript_endpoint(request: ExtractRequest, session: Session = 
         raise HTTPException(status_code=400, detail="Could not fetch transcript from ScrapeCreators.")
 
 @router.post("/extract/script")
-async def extract_script_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
-    clip = session.get(Clip, request.clipId)
-    if not clip:
-        raise HTTPException(status_code=404, detail="Clip not found")
+async def extract_script_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
+    clip = get_owned_clip(session, request.clipId, user)
     
     transcript = clip.transcript
     
@@ -88,18 +111,13 @@ async def extract_script_endpoint(request: ExtractRequest, session: Session = De
     # Since we want to update the latest one or creating a new one if none.
     # Actually, simpler: check if there is any link.
     
-    existing_link = session.exec(
-        select(ScriptTemplateClipLink).where(ScriptTemplateClipLink.clip_id == clip.id)
-    ).first()
+    template = get_owned_template(session, ScriptTemplate, ScriptTemplateClipLink, clip, user)
 
-    if existing_link:
-        # Update existing template
-        template = session.get(ScriptTemplate, existing_link.template_id)
-        if template:
-            template.structure = structure
-            template.created_at = int(time.time() * 1000)
-            session.add(template)
-            session.commit()
+    if template:
+        template.structure = structure
+        template.created_at = int(time.time() * 1000)
+        session.add(template)
+        session.commit()
     else:
         # Create new
         template = ScriptTemplate(
@@ -120,25 +138,19 @@ async def extract_script_endpoint(request: ExtractRequest, session: Session = De
     return {"structure": structure}
 
 @router.post("/extract/title")
-async def extract_title_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
-    clip = session.get(Clip, request.clipId)
-    if not clip:
-        raise HTTPException(status_code=404, detail="Clip not found")
+async def extract_title_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
+    clip = get_owned_clip(session, request.clipId, user)
         
     structure = extract_title_structure(clip.title)
 
     # Auto-Save / Upsert Logic
-    existing_link = session.exec(
-        select(TitleTemplateClipLink).where(TitleTemplateClipLink.clip_id == clip.id)
-    ).first()
+    template = get_owned_template(session, TitleTemplate, TitleTemplateClipLink, clip, user)
 
-    if existing_link:
-        template = session.get(TitleTemplate, existing_link.template_id)
-        if template:
-            template.text = structure
-            template.created_at = int(time.time() * 1000)
-            session.add(template)
-            session.commit()
+    if template:
+        template.text = structure
+        template.created_at = int(time.time() * 1000)
+        session.add(template)
+        session.commit()
     else:
         template = TitleTemplate(
             text=structure,
@@ -157,10 +169,8 @@ async def extract_title_endpoint(request: ExtractRequest, session: Session = Dep
     return {"structure": structure}
 
 @router.post("/extract/thumbnail")
-async def extract_thumbnail_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
-    clip = session.get(Clip, request.clipId)
-    if not clip:
-        raise HTTPException(status_code=404, detail="Clip not found")
+async def extract_thumbnail_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
+    clip = get_owned_clip(session, request.clipId, user)
     
     if not clip.thumbnail:
          raise HTTPException(status_code=400, detail="Clip has no thumbnail")
@@ -168,17 +178,13 @@ async def extract_thumbnail_endpoint(request: ExtractRequest, session: Session =
     structure = extract_thumbnail_description(clip.thumbnail)
 
     # Auto-Save / Upsert Logic
-    existing_link = session.exec(
-        select(ThumbnailTemplateClipLink).where(ThumbnailTemplateClipLink.clip_id == clip.id)
-    ).first()
+    template = get_owned_template(session, ThumbnailTemplate, ThumbnailTemplateClipLink, clip, user)
 
-    if existing_link:
-        template = session.get(ThumbnailTemplate, existing_link.template_id)
-        if template:
-            template.description = structure
-            template.created_at = int(time.time() * 1000)
-            session.add(template)
-            session.commit()
+    if template:
+        template.description = structure
+        template.created_at = int(time.time() * 1000)
+        session.add(template)
+        session.commit()
     else:
         template = ThumbnailTemplate(
             description=structure,
@@ -200,6 +206,7 @@ async def extract_thumbnail_endpoint(request: ExtractRequest, session: Session =
 
 @router.post("/save/title")
 async def save_title_template(request: SaveTemplateRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    source_clip = get_owned_clip(session, request.sourceClipId, user) if request.sourceClipId else None
     # Simple save as requested (User: "forget deduplication")
     template = TitleTemplate(
         text=request.content,
@@ -211,8 +218,8 @@ async def save_title_template(request: SaveTemplateRequest, session: Session = D
     session.commit()
     session.refresh(template)
     
-    if request.sourceClipId:
-        link = TitleTemplateClipLink(template_id=template.id, clip_id=uuid.UUID(request.sourceClipId))
+    if source_clip:
+        link = TitleTemplateClipLink(template_id=template.id, clip_id=source_clip.id)
         session.add(link)
         session.commit()
         
@@ -220,6 +227,7 @@ async def save_title_template(request: SaveTemplateRequest, session: Session = D
 
 @router.post("/save/thumbnail")
 async def save_thumbnail_template(request: SaveTemplateRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    source_clip = get_owned_clip(session, request.sourceClipId, user) if request.sourceClipId else None
     template = ThumbnailTemplate(
         description=request.content,
         category=request.category,
@@ -230,8 +238,8 @@ async def save_thumbnail_template(request: SaveTemplateRequest, session: Session
     session.commit()
     session.refresh(template)
     
-    if request.sourceClipId:
-        link = ThumbnailTemplateClipLink(template_id=template.id, clip_id=uuid.UUID(request.sourceClipId))
+    if source_clip:
+        link = ThumbnailTemplateClipLink(template_id=template.id, clip_id=source_clip.id)
         session.add(link)
         session.commit()
 
@@ -239,6 +247,7 @@ async def save_thumbnail_template(request: SaveTemplateRequest, session: Session
 
 @router.post("/save/script")
 async def save_script_template(request: SaveTemplateRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    source_clip = get_owned_clip(session, request.sourceClipId, user) if request.sourceClipId else None
     template = ScriptTemplate(
         structure=request.content,
         category=request.category,
@@ -249,8 +258,8 @@ async def save_script_template(request: SaveTemplateRequest, session: Session = 
     session.commit()
     session.refresh(template)
     
-    if request.sourceClipId:
-        link = ScriptTemplateClipLink(template_id=template.id, clip_id=uuid.UUID(request.sourceClipId))
+    if source_clip:
+        link = ScriptTemplateClipLink(template_id=template.id, clip_id=source_clip.id)
         session.add(link)
         session.commit()
 
@@ -275,13 +284,7 @@ async def get_title_templates(session: Session = Depends(get_session), user: Use
     
     result = []
     for t in templates:
-        sources_data = []
-        for s in t.sources:
-             sources_data.append({
-                 "id": str(s.id),
-                 "title": s.title,
-                 "thumbnail": s.thumbnail
-             })
+        sources_data = own_sources(t, user)
         
         result.append({
             "id": str(t.id),
@@ -299,13 +302,7 @@ async def get_thumbnail_templates(session: Session = Depends(get_session), user:
     
     result = []
     for t in templates:
-        sources_data = []
-        for s in t.sources:
-             sources_data.append({
-                 "id": str(s.id),
-                 "title": s.title,
-                 "thumbnail": s.thumbnail
-             })
+        sources_data = own_sources(t, user)
         result.append({
             "id": str(t.id),
             "description": t.description,
@@ -322,13 +319,7 @@ async def get_script_templates(session: Session = Depends(get_session), user: Us
     
     result = []
     for t in templates:
-        sources_data = []
-        for s in t.sources:
-             sources_data.append({
-                 "id": str(s.id),
-                 "title": s.title,
-                 "thumbnail": s.thumbnail
-             })
+        sources_data = own_sources(t, user)
         result.append({
             "id": str(t.id),
             "structure": t.structure,
@@ -363,10 +354,8 @@ async def delete_script_template(id: str, session: Session = Depends(get_session
     return {"status": "deleted"}
 
 @router.post("/extract/summary")
-async def extract_summary_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
-    clip = session.get(Clip, request.clipId)
-    if not clip:
-        raise HTTPException(status_code=404, detail="Clip not found")
+async def extract_summary_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
+    clip = get_owned_clip(session, request.clipId, user)
 
     transcript = clip.transcript
     
@@ -406,9 +395,7 @@ class UpdateSummaryRequest(BaseModel):
 
 @router.patch("/extract/summary")
 async def update_summary_endpoint(request: UpdateSummaryRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
-    clip = session.get(Clip, request.clipId)
-    if not clip:
-        raise HTTPException(status_code=404, detail="Clip not found")
+    clip = get_owned_clip(session, request.clipId, user)
 
     clip.notes = request.summary
     session.add(clip)
@@ -421,9 +408,7 @@ class UpdateUserNotesRequest(BaseModel):
 
 @router.patch("/notes")
 async def update_user_notes_endpoint(request: UpdateUserNotesRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
-    clip = session.get(Clip, request.clipId)
-    if not clip:
-        raise HTTPException(status_code=404, detail="Clip not found")
+    clip = get_owned_clip(session, request.clipId, user)
 
     clip.user_notes = request.notes
     session.add(clip)

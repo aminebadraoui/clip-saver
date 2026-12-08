@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { API_URL } from "@/config";
+import { track } from "@/lib/analytics";
 
 
 export const SubscriptionPage = () => {
@@ -13,6 +14,11 @@ export const SubscriptionPage = () => {
 
 
 
+
+    useEffect(() => {
+        if (!searchParams.get('session_id')) track('paywall_view', { plan: 'pro', source: 'subscription_page' });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
         // Check if coming back from success
@@ -80,6 +86,7 @@ export const SubscriptionPage = () => {
             }
 
             const { url } = await response.json();
+            track('checkout_start', { plan: 'pro', source: 'subscription_page' });
             window.location.href = url;
         } catch (error) {
             console.error('Error:', error);
@@ -135,32 +142,6 @@ export const SubscriptionPage = () => {
                 {user?.subscription_status === 'active' && (
                     <div className="mt-4 text-center">
                         <a href="/dashboard" className="text-gray-400 hover:text-white text-sm underline">Go to Dashboard</a>
-                    </div>
-                )}
-                {/* Debug Button for Local Development */}
-                {import.meta.env.DEV && (
-                    <div className="mt-8 pt-8 border-t border-neutral-800 text-center">
-                        <p className="text-xs text-gray-500 mb-2">Dev Mode Only: Webhooks won't fire on localhost without CLI.</p>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={async () => {
-                                if (!token) return;
-                                try {
-                                    await fetch(`${API_URL}/billing/debug-activate`, {
-                                        method: 'POST',
-                                        headers: { 'Authorization': `Bearer ${token}` }
-                                    });
-                                    refreshUser();
-                                    setMessage("Debug activation successful!");
-                                } catch (e) {
-                                    console.error(e);
-                                }
-                            }}
-                            className="text-xs text-gray-400 hover:text-white border-neutral-700 hover:bg-neutral-800"
-                        >
-                            Force Unlock (Simulate Webhook)
-                        </Button>
                     </div>
                 )}
             </div>

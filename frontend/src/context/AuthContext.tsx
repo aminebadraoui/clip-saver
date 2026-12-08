@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_URL } from '@/config';
+import { identify, resetAnalytics } from '@/lib/analytics';
 
 interface User {
     id: string;
@@ -48,6 +49,11 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<User | null>(null);
     const [token, setToken] = useState<string | null>(localStorage.getItem('clipcoba_token'));
+
+    // Opaque DB user id only, never email
+    useEffect(() => {
+        if (user?.id) identify(String(user.id));
+    }, [user?.id]);
     const navigate = useNavigate();
     const [isLoading, setIsLoading] = useState(true);
 
@@ -214,6 +220,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const logout = () => {
+        resetAnalytics();
         // Clear storage
         localStorage.removeItem('clipcoba_token');
         localStorage.removeItem('clipcoba_refresh_token');

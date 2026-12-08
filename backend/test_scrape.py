@@ -4,7 +4,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-API_KEY = os.getenv("SCRAPECREATORS_API_KEY") or "n1lUavPVa9gl8qGoRzHwuDm6k0k2"
+API_KEY = os.getenv("SCRAPECREATORS_API_KEY")
+if not API_KEY:
+    raise SystemExit("SCRAPECREATORS_API_KEY must be set in the environment")
 VIDEO_ID = "CR1TvxyLS_M"
 URL = f"https://www.youtube.com/watch?v={VIDEO_ID}"
 

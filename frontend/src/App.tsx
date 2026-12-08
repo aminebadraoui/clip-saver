@@ -17,6 +17,8 @@ import { LandingPage } from "@/pages/LandingPage";
 import { SubscriptionPage } from "@/pages/SubscriptionPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { PrivacyPolicyPage } from "@/pages/PrivacyPolicyPage";
+import { TermsPage } from "@/pages/TermsPage";
+import { SupportPage } from "@/pages/SupportPage";
 import WorkflowsPage from "@/pages/WorkflowsPage";
 import WorkflowEditorPage from "@/pages/WorkflowEditorPage";
 import { MoodboardsPage } from "@/pages/MoodboardsPage";
@@ -49,6 +51,9 @@ function App() {
         {/* Public Landing Page */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/support" element={<SupportPage />} />
 
         {/* Public Auth Routes (Redirect to Dashboard if logged in) */}
         <Route element={<PublicRoute />}>

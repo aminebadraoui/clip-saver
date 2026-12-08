@@ -1,11 +1,12 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from typing import Optional
 import uuid
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+import re
 import yt_dlp
 import os
 from pathlib import Path
@@ -44,6 +45,8 @@ from routers import sparks
 from routers import transcribe
 from dependencies import get_current_space
 from models import Space
+import rate_limit
+from rate_limit import limited
 
 # Valid base tags
 BASE_TAGS = {
@@ -161,6 +164,23 @@ app.mount("/temp", StaticFiles(directory=str(TEMP_DIR)), name="temp")
 
 # Global progress storage
 download_progress = {}
+download_task_owners = {}  # task_id -> user id
+download_file_owners = {}  # filename -> user id of whoever downloaded it
+
+VIDEO_ID_PATTERN = r"^[A-Za-z0-9_-]{11}$"
+MAX_DOWNLOAD_BYTES = int(os.getenv("MAX_DOWNLOAD_BYTES", str(500 * 1024 * 1024)))
+MAX_DOWNLOAD_SECONDS = int(os.getenv("MAX_DOWNLOAD_SECONDS", str(60 * 60)))
+download_slots = threading.BoundedSemaphore(int(os.getenv("MAX_CONCURRENT_DOWNLOADS", "3")))
+capture_slots = threading.BoundedSemaphore(int(os.getenv("MAX_CONCURRENT_CAPTURES", "3")))
+FFMPEG_TIMEOUT_SECONDS = 60
+
+
+def require_video_id(video_id: str) -> str:
+    # The id ends up in URLs, subprocess arguments and file paths.
+    if not video_id or not re.fullmatch(VIDEO_ID_PATTERN, video_id):
+        raise HTTPException(status_code=400, detail="Invalid videoId")
+    return video_id
+
 
 class DownloadRequest(BaseModel):
     videoId: str
@@ -248,23 +268,25 @@ def calculate_outlier_score(video_view_count: int, channel_id: str):
         print(f"Error calculating outlier score: {e}")
         return None, None
 
-def run_download(video_id, task_id, output_template):
+def run_download(video_id, task_id, user_id):
     video_url = f"https://www.youtube.com/watch?v={video_id}"
     
-    # Optimized options
-    ydl_opts = {
-        'format': 'bestvideo[height>=720][ext=mp4]+bestaudio[ext=m4a]/best[height>=720][ext=mp4]/best[ext=mp4]/best',
-        'outtmpl': str(TEMP_DIR / "%(title).100s-%(id)s.%(ext)s"), # Limit title length
-        'noplaylist': True,
-        'quiet': True,
-        'no_warnings': True,
-        'restrictfilenames': True, # Ensure ASCII filenames
-        # 'concurrent_fragment_downloads': 4, # Removed as it might cause throttling
-        'extractor_args': {'youtube': {'player_client': ['android', 'web']}}, # Use android client for better speed
-        'progress_hooks': [lambda d: progress_hook(d, task_id)],
-    }
-    
     try:
+        # Optimized options
+        ydl_opts = {
+            'format': 'bestvideo[height>=720][ext=mp4]+bestaudio[ext=m4a]/best[height>=720][ext=mp4]/best[ext=mp4]/best',
+            'outtmpl': str(TEMP_DIR / "%(title).100s-%(id)s.%(ext)s"), # Limit title length
+            'noplaylist': True,
+            'quiet': True,
+            'no_warnings': True,
+            'restrictfilenames': True, # Ensure ASCII filenames
+            # 'concurrent_fragment_downloads': 4, # Removed as it might cause throttling
+            'extractor_args': {'youtube': {'player_client': ['android', 'web']}}, # Use android client for better speed
+            'progress_hooks': [lambda d: progress_hook(d, task_id)],
+            'max_filesize': MAX_DOWNLOAD_BYTES,
+            'match_filter': yt_dlp.utils.match_filter_func(f"duration <=? {MAX_DOWNLOAD_SECONDS} & !is_live"),
+        }
+
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(video_url, download=True)
             filename = ydl.prepare_filename(info)
@@ -272,7 +294,10 @@ def run_download(video_id, task_id, output_template):
             
             print(f"DEBUG: Generated filename: {filename}")
             print(f"DEBUG: Basename: {basename}")
-            
+
+            if not os.path.exists(filename):
+                raise RuntimeError("Video was not downloaded (too long, too large or live)")
+            download_file_owners[basename] = user_id
             download_progress[task_id] = {
                 "status": "completed",
                 "progress": 100,
@@ -285,12 +310,13 @@ def run_download(video_id, task_id, output_template):
             "status": "error",
             "error": str(e)
         }
+    finally:
+        download_slots.release()
 
 @app.get("/api/info")
-async def get_video_info(videoId: str):
-    if not videoId:
-        raise HTTPException(status_code=400, detail="Missing videoId")
-    
+async def get_video_info(videoId: str, current_user: User = Depends(limited("info"))):
+    require_video_id(videoId)
+
     # Try using YouTube Data API first if key is available
     api_key = os.getenv("YOUTUBE_API_KEY")
     if api_key:
@@ -385,64 +411,94 @@ async def get_video_info(videoId: str):
         raise HTTPException(status_code=500, detail="Failed to fetch video info")
 
 @app.post("/api/download")
-async def start_download(request: DownloadRequest):
-    video_id = request.videoId
-    if not video_id:
-        raise HTTPException(status_code=400, detail="Missing videoId")
-    
+async def start_download(request: DownloadRequest, current_user: User = Depends(limited("download"))):
+    video_id = require_video_id(request.videoId)
+
     # Check if file already exists
-    existing_files = [f for f in os.listdir(TEMP_DIR) if video_id in f and not f.endswith('.part')]
+    existing_files = [
+        f for f in os.listdir(TEMP_DIR)
+        if os.path.splitext(f)[0].endswith(f"-{video_id}") and not f.endswith('.part')
+    ]
     print(f"DEBUG: Checking for existing files with ID {video_id}. Found: {existing_files}")
-    
+
     if existing_files:
         return JSONResponse({
             "status": "exists",
             "url": f"/temp/{existing_files[0]}",
             "filename": existing_files[0]
         })
-    
-    task_id = f"{video_id}_{int(time.time())}"
-    output_template = str(TEMP_DIR / "%(title)s-%(id)s.%(ext)s")
-    
+
+    if not download_slots.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Too many downloads in progress. Try again shortly.")
+
+    task_id = f"{video_id}_{uuid.uuid4().hex}"
+
     # Initialize progress
+    download_task_owners[task_id] = current_user.id
     download_progress[task_id] = {"status": "starting", "progress": 0}
-    
-    # Start background thread
+
+    # Start background thread (releases the slot when it finishes)
     thread = threading.Thread(
         target=run_download,
-        args=(video_id, task_id, output_template)
+        args=(video_id, task_id, current_user.id)
     )
-    thread.start()
-    
+    try:
+        thread.start()
+    except Exception:
+        download_slots.release()
+        raise
+
     return JSONResponse({"taskId": task_id})
 
 import asyncio
 
 @app.get("/api/download/progress/{task_id}")
-async def get_download_progress(task_id: str):
+async def get_download_progress(task_id: str, current_user: User = Depends(limited("progress"))):
+    if download_task_owners.get(task_id) != current_user.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+
     async def event_generator():
         while True:
             if task_id in download_progress:
                 data = download_progress[task_id]
                 yield f"data: {json.dumps(data)}\n\n"
-                
+
                 if data["status"] in ["completed", "error"]:
                     break
             else:
                 yield f"data: {json.dumps({'status': 'error', 'error': 'Task not found'})}\n\n"
                 break
-            
+
             await asyncio.sleep(0.1)
-            
+
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
+# Viral search results are shared between users: one search costs 400+ quota units.
+viral_cache = {}
+VIRAL_CACHE_SECONDS = 3600
+
 @app.get("/api/youtube/viral")
-def get_viral_videos(timeFilter: str = "today", maxResults: int = 50, q: str = None):
+def get_viral_videos(
+    timeFilter: str = "today",
+    maxResults: int = 50,
+    q: Optional[str] = Query(None, max_length=100),
+    current_user: User = Depends(limited("viral")),
+):
+    if timeFilter not in ("hour", "today", "week", "month", "year"):
+        raise HTTPException(status_code=400, detail="Invalid timeFilter. Must be one of: hour, today, week, month, year")
+
+    cache_key = (timeFilter, (q or "").strip().lower())
+    cached = viral_cache.get(cache_key)
+    if cached and time.time() - cached[0] < VIRAL_CACHE_SECONDS:
+        return JSONResponse({"videos": cached[1]})
+
     # Initialize client per request to ensure thread safety and fresh connections
     api_key = os.getenv("YOUTUBE_API_KEY")
     if not api_key:
         raise HTTPException(status_code=503, detail="YouTube API not configured. Please set YOUTUBE_API_KEY.")
     
+    rate_limit.consume("viral_quota", current_user.id)
+
     try:
         # Build service inside the request
         youtube = build("youtube", "v3", developerKey=api_key)
@@ -456,9 +512,6 @@ def get_viral_videos(timeFilter: str = "today", maxResults: int = 50, q: str = N
             "month": now - timedelta(days=30),
             "year": now - timedelta(days=365)
         }
-        
-        if timeFilter not in time_filters:
-            raise HTTPException(status_code=400, detail=f"Invalid timeFilter. Must be one of: {', '.join(time_filters.keys())}")
         
         published_after = time_filters[timeFilter].isoformat("T") + "Z"
         
@@ -584,6 +637,9 @@ def get_viral_videos(timeFilter: str = "today", maxResults: int = 50, q: str = N
         # Now sort these 100 by viral ratio
         viral_videos.sort(key=lambda x: x["viralRatio"], reverse=True)
         
+        if len(viral_cache) >= 200:
+            viral_cache.clear()
+        viral_cache[cache_key] = (time.time(), viral_videos)
         return JSONResponse({"videos": viral_videos})
         
     except Exception as e:
@@ -591,7 +647,7 @@ def get_viral_videos(timeFilter: str = "today", maxResults: int = 50, q: str = N
         # Log the full traceback for debugging if needed
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"YouTube API error: {str(e)}")
+        raise HTTPException(status_code=500, detail="YouTube API error")
 
 # Cache for trending keywords
 trending_cache = {
@@ -600,7 +656,7 @@ trending_cache = {
 }
 
 @app.get("/api/youtube/trending-keywords")
-def get_trending_keywords():
+def get_trending_keywords(current_user: User = Depends(limited("trending"))):
     # Check cache (1 hour)
     if time.time() - trending_cache["timestamp"] < 3600 and trending_cache["keywords"]:
         return JSONResponse({"keywords": trending_cache["keywords"]})
@@ -726,17 +782,31 @@ def get_trending_keywords():
 
 class CaptureRequest(BaseModel):
     videoId: str
-    timestamp: float
+    timestamp: float = Field(ge=0, le=24 * 60 * 60, allow_inf_nan=False)
 
 @app.post("/api/capture-thumbnail")
-async def capture_thumbnail(request: CaptureRequest):
+async def capture_thumbnail(request: CaptureRequest, current_user: User = Depends(limited("capture"))):
+    require_video_id(request.videoId)
+    if not capture_slots.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Too many captures in progress. Try again shortly.")
+    try:
+        return await run_capture(request)
+    finally:
+        capture_slots.release()
+
+
+async def communicate_with_timeout(process):
+    try:
+        return await asyncio.wait_for(process.communicate(), timeout=FFMPEG_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        process.kill()
+        return await process.communicate()
+
+
+async def run_capture(request: CaptureRequest):
     print(f"DEBUG: Received capture request for video {request.videoId} at {request.timestamp}")
     video_id = request.videoId
     timestamp = request.timestamp
-    
-    if not video_id:
-        print("DEBUG: Missing videoId")
-        raise HTTPException(status_code=400, detail="Missing videoId")
 
     # Create a unique filename for this capture
     base_filename = f"{video_id}_{int(timestamp)}"
@@ -797,7 +867,7 @@ async def capture_thumbnail(request: CaptureRequest):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
             )
-            stdout_ffmpeg, stderr_ffmpeg = await process_ffmpeg.communicate()
+            stdout_ffmpeg, stderr_ffmpeg = await communicate_with_timeout(process_ffmpeg)
             
             if process_ffmpeg.returncode != 0:
                 print(f"ffmpeg stream capture failed: {stderr_ffmpeg.decode()}")
@@ -835,7 +905,7 @@ async def capture_thumbnail(request: CaptureRequest):
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.PIPE
                      )
-                     out, err = await process_local.communicate()
+                     out, err = await communicate_with_timeout(process_local)
                      if process_local.returncode != 0:
                          print(f"ffmpeg local capture failed: {err.decode()}")
                      
@@ -856,10 +926,10 @@ async def capture_thumbnail(request: CaptureRequest):
         print(f"Thumbnail capture error: {str(e)}")
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to capture thumbnail")
 
 @app.delete("/api/cleanup")
-async def cleanup_video(request: CleanupRequest):
+async def cleanup_video(request: CleanupRequest, current_user: User = Depends(limited("cleanup"))):
     filename = request.filename
     
     if not filename:
@@ -869,9 +939,14 @@ async def cleanup_video(request: CleanupRequest):
     if "/" in filename or "\\" in filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
     
+    # Only the user who downloaded a file may delete it.
+    if download_file_owners.get(filename) != current_user.id:
+        raise HTTPException(status_code=404, detail="File not found")
+
     file_path = TEMP_DIR / filename
-    
-    if file_path.exists():
+    download_file_owners.pop(filename, None)
+
+    if file_path.is_file():
         os.unlink(file_path)
         print(f"Deleted file: {file_path}")
     
@@ -1040,15 +1115,15 @@ def read_clips(
         # We take the most recently created one if multiple exist
         
         # Script
-        latest_script = sorted(clip.script_templates, key=lambda x: x.created_at, reverse=True)
+        latest_script = sorted((t for t in clip.script_templates if t.user_id == current_user.id), key=lambda x: x.created_at, reverse=True)
         clip_dict["script_templates"] = [{"structure": t.structure, "id": str(t.id)} for t in latest_script[:1]]
         
         # Title
-        latest_title = sorted(clip.title_templates, key=lambda x: x.created_at, reverse=True)
+        latest_title = sorted((t for t in clip.title_templates if t.user_id == current_user.id), key=lambda x: x.created_at, reverse=True)
         clip_dict["title_templates"] = [{"text": t.text, "id": str(t.id)} for t in latest_title[:1]]
         
         # Thumbnail
-        latest_thumb = sorted(clip.thumbnail_templates, key=lambda x: x.created_at, reverse=True)
+        latest_thumb = sorted((t for t in clip.thumbnail_templates if t.user_id == current_user.id), key=lambda x: x.created_at, reverse=True)
         clip_dict["thumbnail_templates"] = [{"description": t.description, "id": str(t.id)} for t in latest_thumb[:1]]
         
         result.append(clip_dict)
