@@ -1,3 +1,4 @@
+import uuid
 import hashlib
 import hmac
 import json
@@ -164,7 +165,7 @@ def test_purchase_event_has_no_pii(client, db, alice, monkeypatch):
 def test_subscription_checkout_emits_purchase(client, db, alice, monkeypatch):
     monkeypatch.setenv("POSTHOG_KEY", "phc_test")
     sent = _capture_spy(monkeypatch)
-    checkout = {"id": "cs_sub", "mode": "subscription", "payment_status": "paid",
+    checkout = {"id": "cs_sub", "created": 1700000000, "mode": "subscription", "payment_status": "paid",
                 "metadata": {"kind": "subscription", "user_id": str(alice.id)}}
     assert send_event(client, checkout).status_code == 200
     assert [e["event"] for e in sent] == ["purchase"]
@@ -178,3 +179,12 @@ def test_capture_is_noop_without_key(client, db, alice, monkeypatch):
     assert send_event(client, paid_checkout(alice)).status_code == 200
     assert sent == []
     assert balance(db, alice) == 100 + 550  # credits still granted
+
+
+def test_subscription_purchase_skipped_for_unknown_user(client, db, monkeypatch):
+    monkeypatch.setenv("POSTHOG_KEY", "phc_test")
+    sent = _capture_spy(monkeypatch)
+    checkout = {"id": "cs_sub2", "mode": "subscription", "payment_status": "paid",
+                "metadata": {"kind": "subscription", "user_id": str(uuid.uuid4())}}
+    assert send_event(client, checkout).status_code == 200
+    assert sent == []

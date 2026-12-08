@@ -272,12 +272,20 @@ def handle_credit_checkout(checkout):
     """Grant credits for a paid one-off credit checkout. Subscriptions are ignored."""
     metadata = checkout.get("metadata") or {}
     if checkout.get("mode") == "subscription" and metadata.get("kind") == "subscription":
-        if checkout.get("payment_status") in ("paid", "no_payment_required"):
-            analytics.capture(
-                "purchase", metadata.get("user_id"),
-                {"plan": "pro", "price_id": STRIPE_PRICE_ID, "source": "subscription"},
-                dedupe_key=checkout.get("id"),
-            )
+        if checkout.get("payment_status") == "paid":
+            from database import engine
+            try:
+                sub_user_id = uuid.UUID(metadata.get("user_id", ""))
+            except ValueError:
+                return
+            with Session(engine) as session:
+                known = session.get(User, sub_user_id) is not None
+            if known:
+                analytics.capture(
+                    "purchase", sub_user_id,
+                    {"plan": "pro", "price_id": STRIPE_PRICE_ID, "source": "subscription"},
+                    dedupe_key=checkout.get("id"), created=checkout.get("created"),
+                )
         return
     if checkout.get("mode") != "payment" or metadata.get("kind") != "credits":
         return
@@ -314,7 +322,7 @@ def handle_credit_checkout(checkout):
         )
     if granted:
         analytics.capture("purchase", user_id, {"pack": package.id, "source": "credits"},
-                          dedupe_key=session_id)
+                          dedupe_key=session_id, created=checkout.get("created"))
 
 async def handle_subscription_change(subscription):
     from database import engine

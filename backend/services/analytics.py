@@ -7,11 +7,13 @@ import json
 import os
 import urllib.request
 import uuid
+from datetime import datetime, timezone
 
 _ALLOWED_PROPS = {"plan", "price_id", "pack", "source"}
 
 
-def capture(event: str, user_id, properties: dict | None = None, dedupe_key: str | None = None) -> bool:
+def capture(event: str, user_id, properties: dict | None = None, dedupe_key: str | None = None,
+            created: int | None = None) -> bool:
     """Send one event. Never raises. Returns True if a request was sent OK."""
     key = os.getenv("POSTHOG_KEY")
     if not key or not user_id:
@@ -22,12 +24,15 @@ def capture(event: str, user_id, properties: dict | None = None, dedupe_key: str
     if dedupe_key:
         # Same Stripe object => same event uuid, so PostHog drops webhook retries.
         body["uuid"] = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{event}:{dedupe_key}"))
+    if created:
+        # Stripe's own time: retries on a later day keep the same timestamp for dedupe
+        body["timestamp"] = datetime.fromtimestamp(int(created), timezone.utc).isoformat()
     try:
         req = urllib.request.Request(
             f"{host}/capture/", data=json.dumps(body).encode(), method="POST",
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        with urllib.request.urlopen(req, timeout=2) as resp:
             return resp.status < 300
     except Exception as e:  # analytics must never break billing
         print(f"PostHog capture failed: {type(e).__name__}")
