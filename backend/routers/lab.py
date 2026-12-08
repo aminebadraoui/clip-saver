@@ -3,7 +3,7 @@ from typing import List, Optional
 from sqlmodel import Session, select
 from database import get_session
 from models import User, Clip, TitleTemplate, ThumbnailTemplate, ScriptTemplate, TitleTemplateClipLink, ThumbnailTemplateClipLink, ScriptTemplateClipLink
-from auth import get_current_user
+from auth import get_current_user, get_active_subscriber
 from ai_agent import extract_script_structure, extract_title_structure, extract_thumbnail_description, summarize_video, fetch_transcript_scrapecreators
 from pydantic import BaseModel
 import uuid
@@ -51,7 +51,7 @@ def own_sources(template, user: User):
 # --- Extraction Endpoints ---
 
 @router.post("/transcript/fetch")
-async def fetch_transcript_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+async def fetch_transcript_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
     """
     Explicitly fetches and saves the transcript. 
     Used for the "Loading Script..." UI phase before summary/extraction.
@@ -81,7 +81,7 @@ async def fetch_transcript_endpoint(request: ExtractRequest, session: Session = 
         raise HTTPException(status_code=400, detail="Could not fetch transcript from ScrapeCreators.")
 
 @router.post("/extract/script")
-async def extract_script_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+async def extract_script_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
     clip = get_owned_clip(session, request.clipId, user)
     
     transcript = clip.transcript
@@ -138,7 +138,7 @@ async def extract_script_endpoint(request: ExtractRequest, session: Session = De
     return {"structure": structure}
 
 @router.post("/extract/title")
-async def extract_title_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+async def extract_title_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
     clip = get_owned_clip(session, request.clipId, user)
         
     structure = extract_title_structure(clip.title)
@@ -169,7 +169,7 @@ async def extract_title_endpoint(request: ExtractRequest, session: Session = Dep
     return {"structure": structure}
 
 @router.post("/extract/thumbnail")
-async def extract_thumbnail_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+async def extract_thumbnail_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
     clip = get_owned_clip(session, request.clipId, user)
     
     if not clip.thumbnail:
@@ -354,7 +354,7 @@ async def delete_script_template(id: str, session: Session = Depends(get_session
     return {"status": "deleted"}
 
 @router.post("/extract/summary")
-async def extract_summary_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+async def extract_summary_endpoint(request: ExtractRequest, session: Session = Depends(get_session), user: User = Depends(get_active_subscriber)):
     clip = get_owned_clip(session, request.clipId, user)
 
     transcript = clip.transcript
