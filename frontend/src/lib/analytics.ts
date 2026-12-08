@@ -14,21 +14,40 @@ export const analyticsEnabled = () => Boolean(KEY);
 
 export function initAnalytics(): void {
     if (!KEY || ready) return;
-    posthog.init(KEY, {
-        api_host: HOST,
-        autocapture: false,
-        capture_pageview: false,
-        person_profiles: 'identified_only',
-    });
-    ready = true;
+    try {
+        posthog.init(KEY, {
+            api_host: HOST,
+            autocapture: false,
+            capture_pageview: false,
+            disable_session_recording: true,
+            person_profiles: 'identified_only',
+            sanitize_properties: (props) => {
+                for (const k of ['$current_url', '$referrer']) {
+                    if (typeof props[k] === 'string') props[k] = props[k].split('?')[0];
+                }
+                return props;
+            },
+        });
+        ready = true;
+    } catch {
+        // analytics must never break the app
+    }
 }
 
 export function identify(userId: string): void {
-    if (ready && userId) posthog.identify(String(userId));
+    try {
+        if (ready && userId) posthog.identify(String(userId));
+    } catch {
+        // ignore
+    }
 }
 
 export function resetAnalytics(): void {
-    if (ready) posthog.reset();
+    try {
+        if (ready) posthog.reset();
+    } catch {
+        // ignore
+    }
 }
 
 export function track(event: FunnelEvent, props: EventProps = {}): void {

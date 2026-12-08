@@ -18,16 +18,18 @@ def capture(event: str, user_id, properties: dict | None = None, dedupe_key: str
     key = os.getenv("POSTHOG_KEY")
     if not key or not user_id:
         return False
-    host = (os.getenv("POSTHOG_HOST") or "https://us.i.posthog.com").rstrip("/")
-    props = {k: v for k, v in (properties or {}).items() if k in _ALLOWED_PROPS and v is not None}
-    body = {"api_key": key, "event": event, "distinct_id": str(user_id), "properties": props}
-    if dedupe_key:
-        # Same Stripe object => same event uuid, so PostHog drops webhook retries.
-        body["uuid"] = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{event}:{dedupe_key}"))
-    if created:
-        # Stripe's own time: retries on a later day keep the same timestamp for dedupe
-        body["timestamp"] = datetime.fromtimestamp(int(created), timezone.utc).isoformat()
     try:
+        host = (os.getenv("POSTHOG_HOST") or "https://us.i.posthog.com").rstrip("/")
+        if not host.startswith(("https://", "http://")):
+            return False
+        props = {k: v for k, v in (properties or {}).items() if k in _ALLOWED_PROPS and v is not None}
+        body = {"api_key": key, "event": event, "distinct_id": str(user_id), "properties": props}
+        if dedupe_key:
+            # Same Stripe object => same event uuid, so PostHog drops webhook retries.
+            body["uuid"] = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{event}:{dedupe_key}"))
+        if created:
+            # Stripe's own time: retries on a later day keep the same timestamp for dedupe
+            body["timestamp"] = datetime.fromtimestamp(int(created), timezone.utc).isoformat()
         req = urllib.request.Request(
             f"{host}/capture/", data=json.dumps(body).encode(), method="POST",
             headers={"Content-Type": "application/json"},
