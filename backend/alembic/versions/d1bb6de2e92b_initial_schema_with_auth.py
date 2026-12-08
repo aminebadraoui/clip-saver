@@ -64,6 +64,9 @@ def upgrade() -> None:
     sa.Column('aiPrompt', sqlmodel.sql.sqltypes.AutoString(), nullable=True),
     sa.Column('originalVideoUrl', sqlmodel.sql.sqltypes.AutoString(), nullable=True),
     sa.Column('sourceVideoId', sqlmodel.sql.sqltypes.AutoString(), nullable=True),
+    # MNF-363: uploadDate (TEXT) existed before this chain began (6f97a37272b1 alters it
+    # from TEXT). Declared here so replay on an empty DB works; no-op for stamped DBs.
+    sa.Column('uploadDate', sa.TEXT(), nullable=True),
     sa.ForeignKeyConstraint(['folderId'], ['folder.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -73,6 +76,29 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['clip_id'], ['clip.id'], ),
     sa.ForeignKeyConstraint(['tag_id'], ['tag.id'], ),
     sa.PrimaryKeyConstraint('clip_id', 'tag_id')
+    )
+    # MNF-363: `space` and `note` existed before this chain began (they were created by
+    # SQLModel.metadata.create_all) and later revisions (4106d5e2c475) assume them.
+    # Declared here, without the columns the chain adds itself, so replay on an empty
+    # DB works. No-op for DBs already stamped past this revision.
+    op.create_table('space',
+    sa.Column('id', sa.Uuid(), nullable=False),
+    sa.Column('name', sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+    sa.Column('createdAt', sa.BigInteger(), nullable=False),
+    sa.Column('user_id', sa.Uuid(), nullable=True),
+    sa.ForeignKeyConstraint(['user_id'], ['user.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_table('note',
+    sa.Column('id', sa.Uuid(), nullable=False),
+    sa.Column('content', sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+    sa.Column('category', sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+    sa.Column('createdAt', sa.BigInteger(), nullable=False),
+    sa.Column('clip_id', sa.Uuid(), nullable=True),
+    sa.Column('user_id', sa.Uuid(), nullable=True),
+    sa.ForeignKeyConstraint(['clip_id'], ['clip.id'], ),
+    sa.ForeignKeyConstraint(['user_id'], ['user.id'], ),
+    sa.PrimaryKeyConstraint('id')
     )
     # ### end Alembic commands ###
 
