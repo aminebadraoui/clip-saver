@@ -125,3 +125,56 @@ def test_debug_activate_is_gone(client, db, freeloader):
     assert response.status_code in (404, 405)
     db.expire_all()
     assert db.get(User, freeloader.id).subscription_status == "inactive"
+
+
+# --- PostHog funnel analytics (purchase) ---
+
+def _capture_spy(monkeypatch):
+    sent = []
+
+    class Resp:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    monkeypatch.setattr("services.analytics.urllib.request.urlopen",
+                        lambda req, timeout=None: (sent.append(json.loads(req.data)), Resp())[1])
+    return sent
+
+
+def test_purchase_event_has_no_pii(client, db, alice, monkeypatch):
+    monkeypatch.setenv("POSTHOG_KEY", "phc_test")
+    monkeypatch.setenv("POSTHOG_HOST", "https://ph.test")
+    sent = _capture_spy(monkeypatch)
+
+    assert send_event(client, paid_checkout(alice)).status_code == 200
+
+    assert len(sent) == 1
+    event = sent[0]
+    assert event["event"] == "purchase"
+    assert event["distinct_id"] == str(alice.id)
+    assert event["properties"] == {"pack": "basic", "source": "credits"}
+    assert db.get(User, alice.id).email not in json.dumps(event)
+
+    # Stripe retry: nothing granted again, so no second event
+    send_event(client, paid_checkout(alice))
+    assert len(sent) == 1
+
+
+def test_subscription_checkout_emits_purchase(client, db, alice, monkeypatch):
+    monkeypatch.setenv("POSTHOG_KEY", "phc_test")
+    sent = _capture_spy(monkeypatch)
+    checkout = {"id": "cs_sub", "mode": "subscription", "payment_status": "paid",
+                "metadata": {"kind": "subscription", "user_id": str(alice.id)}}
+    assert send_event(client, checkout).status_code == 200
+    assert [e["event"] for e in sent] == ["purchase"]
+    assert sent[0]["properties"]["plan"] == "pro"
+    assert db.get(User, alice.id).email not in json.dumps(sent[0])
+
+
+def test_capture_is_noop_without_key(client, db, alice, monkeypatch):
+    monkeypatch.delenv("POSTHOG_KEY", raising=False)
+    sent = _capture_spy(monkeypatch)
+    assert send_event(client, paid_checkout(alice)).status_code == 200
+    assert sent == []
+    assert balance(db, alice) == 100 + 550  # credits still granted

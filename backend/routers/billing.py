@@ -8,6 +8,8 @@ import os
 import time
 import uuid
 from typing import Optional
+
+from services import analytics
 from pydantic import BaseModel
 
 from database import get_session
@@ -59,6 +61,7 @@ async def create_checkout_session(
                 allow_promotion_codes=True,
                 success_url=f'{CLIENT_URL}/subscription?session_id={{CHECKOUT_SESSION_ID}}',
                 cancel_url=f'{CLIENT_URL}/subscription?canceled=true',
+                metadata={"kind": "subscription", "user_id": str(current_user.id)},
                 subscription_data={
                     "metadata": {"user_id": str(current_user.id)}
                 }
@@ -89,6 +92,7 @@ async def create_checkout_session(
                     allow_promotion_codes=True,
                     success_url=f'{CLIENT_URL}/subscription?session_id={{CHECKOUT_SESSION_ID}}',
                     cancel_url=f'{CLIENT_URL}/subscription?canceled=true',
+                    metadata={"kind": "subscription", "user_id": str(current_user.id)},
                     subscription_data={
                         "metadata": {"user_id": str(current_user.id)}
                     }
@@ -267,6 +271,14 @@ async def webhook(request: Request, stripe_signature: str = Header(None)):
 def handle_credit_checkout(checkout):
     """Grant credits for a paid one-off credit checkout. Subscriptions are ignored."""
     metadata = checkout.get("metadata") or {}
+    if checkout.get("mode") == "subscription" and metadata.get("kind") == "subscription":
+        if checkout.get("payment_status") in ("paid", "no_payment_required"):
+            analytics.capture(
+                "purchase", metadata.get("user_id"),
+                {"plan": "pro", "price_id": STRIPE_PRICE_ID, "source": "subscription"},
+                dedupe_key=checkout.get("id"),
+            )
+        return
     if checkout.get("mode") != "payment" or metadata.get("kind") != "credits":
         return
     if checkout.get("payment_status") != "paid":
@@ -293,13 +305,16 @@ def handle_credit_checkout(checkout):
         if not session.get(User, user_id):
             print(f"Credit checkout {session_id}: unknown user, nothing granted")
             return
-        CreditService.grant_purchase(
+        granted = CreditService.grant_purchase(
             session,
             user_id=user_id,
             amount=package.credits + package.bonus_credits,
             description=f"Purchased {package.name}",
             payment_reference=reference,
         )
+    if granted:
+        analytics.capture("purchase", user_id, {"pack": package.id, "source": "credits"},
+                          dedupe_key=session_id)
 
 async def handle_subscription_change(subscription):
     from database import engine

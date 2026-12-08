@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { API_URL } from "@/config";
+import { track } from "@/lib/analytics";
 
 
 export const SubscriptionPage = () => {
@@ -13,6 +14,11 @@ export const SubscriptionPage = () => {
 
 
 
+
+    useEffect(() => {
+        if (!searchParams.get('session_id')) track('paywall_view', { plan: 'pro', source: 'subscription_page' });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
         // Check if coming back from success
@@ -80,6 +86,7 @@ export const SubscriptionPage = () => {
             }
 
             const { url } = await response.json();
+            track('checkout_start', { plan: 'pro', source: 'subscription_page' });
             window.location.href = url;
         } catch (error) {
             console.error('Error:', error);
