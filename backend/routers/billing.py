@@ -264,7 +264,7 @@ async def webhook(request: Request, stripe_signature: str = Header(None)):
     ]:
         subscription = event['data']['object']
         print(f"Processing subscription event for customer: {subscription.get('customer')}")
-        await handle_subscription_change(subscription)
+        await handle_subscription_change(subscription, event['type'])
     
     return JSONResponse({"status": "success"})
 
@@ -324,7 +324,7 @@ def handle_credit_checkout(checkout):
         analytics.capture("purchase", user_id, {"pack": package.id, "source": "credits"},
                           dedupe_key=session_id, created=checkout.get("created"))
 
-async def handle_subscription_change(subscription):
+async def handle_subscription_change(subscription, event_type=None):
     from database import engine
     
     customer_id = subscription['customer']
@@ -348,6 +348,12 @@ async def handle_subscription_change(subscription):
         user = session.exec(select(User).where(User.stripe_customer_id == customer_id)).first()
         
         if user:
+            # A late event for an older subscription must not cancel a newer one.
+            if (event_type == 'customer.subscription.deleted' and user.subscription_id
+                    and user.subscription_id != subscription_id
+                    and user.subscription_status in ('active', 'trialing')):
+                print(f"Ignoring deletion of stale subscription {subscription_id}")
+                return
             user.subscription_status = status
             user.subscription_id = subscription_id
             user.cancel_at_period_end = cancel_at_period_end

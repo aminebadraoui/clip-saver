@@ -11,7 +11,7 @@ import asyncio
 
 from database import get_session
 from models import AIWorkflow, WorkflowExecution, User
-from auth import get_current_user
+from auth import get_current_user, get_active_subscriber
 from services.workflow_engine import WorkflowEngine
 from services.credit_service import CreditService
 
@@ -42,7 +42,7 @@ async def execute_workflow(
     workflow_id: str,
     execution: ExecutionCreate,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_active_subscriber)
 ):
     """Execute a workflow."""
     try:
