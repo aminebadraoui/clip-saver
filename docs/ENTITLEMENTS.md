@@ -32,3 +32,10 @@ Source of truth is the backend. The client only mirrors it.
 
 Every route in `PAID_ACTIONS` in `tests/test_entitlements.py`, plus `PROTECTED` in `tests/test_open_endpoints.py`,
 is tested to answer 403 for a non-subscriber and 401 anonymously. Add new paid endpoints to those lists.
+
+## Known gaps (not fixed here)
+
+- Workflow credits are charged after the run, not reserved: concurrent runs can overspend, `llm_model`/`inpaint`/`remove_bg` nodes cost 0 credits, and unlisted Replicate models are priced at a flat 10.
+- `/api/replicate/models/refresh` is open to any subscriber (docstring says admin only) and is not rate limited.
+- Stripe events are applied without comparing `event.created`; only stale deletions of an older subscription id are ignored.
+- `/billing/create-portal-session` adopts a Stripe customer found by email without verified email ownership.

@@ -136,6 +136,28 @@ def test_only_the_webhook_handler_writes_subscription_status():
     assert writers == ["routers/billing.py"]
 
 
+def test_stale_subscription_deletion_does_not_cancel_a_newer_plan(client, db, freeloader):
+    make_customer(db, freeloader)
+    new = subscription("active")
+    new["id"] = "sub_new"
+    assert send_event(client, new, "customer.subscription.updated").status_code == 200
+    old = subscription("canceled")
+    old["id"] = "sub_old"
+    assert send_event(client, old, "customer.subscription.deleted").status_code == 200
+    assert status_of(db, freeloader) == "active"
+
+
+def test_only_credit_service_writes_credit_balance():
+    writers = []
+    for path in BACKEND.rglob("*.py"):
+        rel = path.relative_to(BACKEND).as_posix()
+        if rel.startswith(("tests/", "venv/", ".venv/", "alembic/")) or rel in ("models.py", "services/credit_service.py"):
+            continue
+        if re.search(r"credit_balance\s*[-+]?=[^=]|setattr\([^)]*credit_balance|subscription_status[\"']\s*,", path.read_text()):
+            writers.append(rel)
+    assert writers == []
+
+
 def test_no_route_can_grant_a_plan_besides_the_webhook():
     names = {r.path for r in iter_routes(main.app.routes) if isinstance(r, APIRoute)}
     assert not {p for p in names if "activate" in p or "grant" in p or "debug" in p}
