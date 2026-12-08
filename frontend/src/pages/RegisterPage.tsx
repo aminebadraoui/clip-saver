@@ -164,7 +164,7 @@ export function RegisterPage() {
                             Already have an account? <Link to="/login" className="text-primary hover:underline">Login</Link>
                         </p>
                         <p className="text-xs text-muted-foreground text-center mt-2">
-                            By registering, you agree to our <Link to="/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>
+                            By registering, you agree to our <Link to="/terms" className="text-primary hover:underline">Terms</Link> and <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>. Need help? <Link to="/support" className="text-primary hover:underline">Support</Link>
                         </p>
                     </CardFooter>
                 </form>
