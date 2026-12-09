@@ -50,6 +50,20 @@ def test_paid_action_requires_login(client, method, url, kwargs):
     assert getattr(client, method)(url, **kwargs).status_code == 401
 
 
+# refresh would call Replicate for real; its gate is covered by the registration test below.
+PAID_ACTIONS_SAFE_TO_CALL = [a for a in PAID_ACTIONS if "models/refresh" not in a[1]]
+
+
+@pytest.mark.parametrize("method,url,kwargs", PAID_ACTIONS_SAFE_TO_CALL)
+@pytest.mark.parametrize("plan", ["active", "trialing"])
+def test_paid_user_passes_the_gate(client, db, method, url, kwargs, plan):
+    from tests.conftest import Account
+    account = Account(db, subscription=plan)
+    response = getattr(client, method)(url, headers=account.headers, **kwargs)
+    # Empty bodies fail validation or find no row, but never "Active subscription required".
+    assert response.status_code not in (401, 403), response.text
+
+
 def test_paid_action_routes_are_registered_with_the_gate():
     routes = {(r.path, m.lower()): r for r in iter_routes(main.app.routes) for m in r.methods}
     for method, url, _ in PAID_ACTIONS:
