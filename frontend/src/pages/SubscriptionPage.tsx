@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { API_URL } from "@/config";
 import { track } from "@/lib/analytics";
+import { PRO_PLAN } from "@/legal";
 
 
 export const SubscriptionPage = () => {
@@ -106,8 +107,8 @@ export const SubscriptionPage = () => {
 
                 <div className="bg-neutral-800/50 rounded-lg p-6 mb-6 border border-neutral-700">
                     <div className="flex justify-between items-baseline mb-4">
-                        <span className="text-2xl font-bold">$29</span>
-                        <span className="text-gray-400">/month</span>
+                        <span className="text-2xl font-bold">{PRO_PLAN.price}</span>
+                        <span className="text-gray-400">{PRO_PLAN.interval}</span>
                     </div>
                     <ul className="space-y-3 text-sm text-gray-300">
                         <li className="flex items-center gap-2">
