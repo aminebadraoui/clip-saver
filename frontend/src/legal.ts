@@ -11,7 +11,8 @@ export const LEGAL_ENTITY_NAME = '[Legal entity name: owner to fill]';
 export const LEGAL_ADDRESS = '[Registered address: owner to fill]';
 export const GOVERNING_LAW = '[Governing law / jurisdiction: owner to fill]';
 
-// Pricing: must match SubscriptionPage.tsx (single "Pro" plan).
+// Pricing: the ONE place the displayed price lives. Landing, Subscription and Terms pages all read it.
+// It must match the Stripe price in backend env STRIPE_PRICE_ID (see docs/ENTITLEMENTS.md, "Displayed price").
 export const PRO_PLAN = {
     name: 'Pro',
     price: '$29',

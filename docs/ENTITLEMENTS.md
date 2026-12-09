@@ -12,6 +12,11 @@ Source of truth is the backend. The client only mirrors it.
 | Workflow execution | no (403) | yes, and needs enough credits |
 
 - **Plan**: one Stripe subscription (`STRIPE_PRICE_ID`). The plan is `User.subscription_status`.
+- **Displayed price**: the number users see ($29 / month) lives in one place, `PRO_PLAN` in
+  `frontend/src/legal.ts`. Landing, Subscription and Terms pages read it. `STRIPE_PRICE_ID` must be the
+  Stripe recurring **monthly** price for that amount (USD 29.00, one per month). Changing the Stripe price
+  means changing `PRO_PLAN.price` in the same release, and vice versa. Stripe is what actually charges;
+  the frontend value is display only.
 - **Credits**: one-off packs (`routers/credits.py` `CREDIT_PACKAGES`), spent only by workflow execution.
   Credits do not unlock anything by themselves; a plan is required first. New accounts start with
   `credit_balance = 100` (model default); these are unusable without a plan.
