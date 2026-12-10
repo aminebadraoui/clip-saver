@@ -11,6 +11,19 @@ import json
 
 # Official Replicate models with realistic pricing (2-3x markup over Replicate costs)
 # Pricing based on actual Replicate costs as of Jan 2025
+# Models Replicate has discontinued, mapped to their replacement. Saved workflows
+# and cached rows may still name them; they are redirected, never sent to Replicate.
+DEFAULT_IMAGE_MODEL_ID = "google/imagen-4"
+RETIRED_MODELS = {
+    "google/imagen-4-fast": DEFAULT_IMAGE_MODEL_ID,
+}
+
+
+def resolve_model_id(model_id: Optional[str]) -> Optional[str]:
+    """Map a discontinued model id to its replacement; other ids pass through."""
+    return RETIRED_MODELS.get(model_id, model_id) if model_id else model_id
+
+
 CURATED_MODELS = {
     "image-generation": [
         {
@@ -36,12 +49,6 @@ CURATED_MODELS = {
             "model_name": "Google Imagen 4",
             "description": "Google's flagship image generation model",
             "cost_per_run": 2,  # Similar to Flux Pro
-        },
-        {
-            "model_id": "google/imagen-4-fast",
-            "model_name": "Google Imagen 4 Fast",
-            "description": "Fast version when speed matters more than quality",
-            "cost_per_run": 1,
         },
         {
             "model_id": "ideogram-ai/ideogram-v3-turbo",
@@ -184,7 +191,16 @@ class ReplicateService:
     def initialize_model_cache(self, session: Session) -> None:
         """Initialize the model cache with curated models."""
         current_time = int(time.time() * 1000)
-        
+
+        # Hide cached rows of discontinued models from the picker.
+        for stale in session.exec(
+            select(ReplicateModelCache)
+            .where(ReplicateModelCache.model_id.in_(list(RETIRED_MODELS)))
+        ).all():
+            if stale.is_active:
+                stale.is_active = False
+                session.add(stale)
+
         for category, models in CURATED_MODELS.items():
             for model_data in models:
                 # Check if model already exists
@@ -246,6 +262,7 @@ class ReplicateService:
 
     def run_prediction(self, model_id: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
         """Run a prediction on Replicate."""
+        model_id = resolve_model_id(model_id)
         temp_files = []
         open_handles = []
         
@@ -324,6 +341,7 @@ class ReplicateService:
     
     async def run_prediction_async(self, model_id: str, inputs: Dict[str, Any]) -> str:
         """Start an async prediction and return prediction ID."""
+        model_id = resolve_model_id(model_id)
         try:
             # Process inputs
             processed_inputs = self._process_inputs(inputs)
@@ -365,7 +383,7 @@ class ReplicateService:
     
     def estimate_cost(self, session: Session, model_id: str) -> int:
         """Estimate credit cost for running a model."""
-        model = self.get_model_details(session, model_id)
+        model = self.get_model_details(session, resolve_model_id(model_id))
         if not model:
             return 10  # Default cost
         
