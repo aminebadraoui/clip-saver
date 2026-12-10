@@ -103,7 +103,7 @@ export function CreateClipPage() {
         setIsSaveModalOpen(true);
     };
 
-    const handleModalSave = async (metadata: any) => {
+    const handleModalSave = async (metadata: { clipTitles?: Record<string, string>; [key: string]: unknown }) => {
         const { clipTitles, ...restMetadata } = metadata;
 
         const clipsWithMetadata = clipsToSave.map(clip => ({
@@ -118,7 +118,7 @@ export function CreateClipPage() {
 
         await saveClips(clipsWithMetadata);
         toast.success("Clips saved successfully");
-        navigate("/?filter=clip");
+        navigate("/dashboard?filter=clip");
     };
 
     return (
@@ -126,7 +126,7 @@ export function CreateClipPage() {
             <div className="max-w-3xl mx-auto p-6 space-y-6">
                 <Button
                     variant="ghost"
-                    onClick={() => navigate("/")}
+                    onClick={() => navigate("/dashboard")}
                     className="mb-4"
                 >
                     <ArrowLeft className="w-4 h-4 mr-2" /> Back to Clips
@@ -164,14 +164,6 @@ export function CreateClipPage() {
                         )}
                     </CardContent>
                 </Card>
-
-                {/* Debug Info */}
-                <div className="p-4 bg-muted rounded text-xs font-mono">
-                    <p>URL: {url}</p>
-                    <p>Loading: {loading.toString()}</p>
-                    <p>Error: {error}</p>
-                    <p>VideoData: {JSON.stringify(videoData)}</p>
-                </div>
 
                 {videoData && (
                     <div className="space-y-6">

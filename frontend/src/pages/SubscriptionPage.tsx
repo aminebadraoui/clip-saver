@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { API_URL } from "@/config";
 import { track } from "@/lib/analytics";
 import { PRO_PLAN } from "@/legal";
+import { FIRST_CLIP_PATH } from "@/lib/onboarding";
 
 
 export const SubscriptionPage = () => {
-    const { user, token, refreshUser } = useAuth();
+    const { user, token, refreshUser, isSubscribed } = useAuth();
+    const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState('');
@@ -40,10 +42,7 @@ export const SubscriptionPage = () => {
                         });
                         // Then refresh user state
                         await refreshUser();
-                        setMessage('Subscription verfied! Redirecting to dashboard...');
-                        setTimeout(() => {
-                            window.location.href = '/dashboard';
-                        }, 1000);
+                        setMessage('Subscription verified! Taking you to your first clip...');
                     } catch (e) {
                         console.error("Sync failed:", e);
                         setMessage("Subscription successful but sync failed. Please contact support if you are still locked.");
@@ -56,20 +55,13 @@ export const SubscriptionPage = () => {
         }
     }, [searchParams, token, user]); // Added dependencies for safety
 
-    // Redirect when subscribed
+    // Returning from checkout: go straight to the clip creator (the aha moment),
+    // not the empty dashboard. This page is only a short "verifying" state.
     useEffect(() => {
-        const sessionId = searchParams.get('session_id');
-        if (sessionId && user?.subscription_status === 'active') {
-            // Add a small delay to let the user see the success message
-            const timer = setTimeout(() => {
-                window.location.href = '/dashboard'; // Hard reload to ensure fresh state or navigate
-                // navigate('/dashboard'); // Soft nav is better, but let's use what we have available. 
-                // navigate is not imported in the logic snippet I saw, need to check imports.
-                // Actually I'll use window.location.href to be 100% sure of a clean slate if needed, or better, import navigate.
-            }, 1500);
-            return () => clearTimeout(timer);
+        if (searchParams.get('session_id') && isSubscribed) {
+            navigate(FIRST_CLIP_PATH, { replace: true });
         }
-    }, [user, searchParams]);
+    }, [isSubscribed, searchParams, navigate]);
 
     const handleSubscribe = async () => {
         setLoading(true);
