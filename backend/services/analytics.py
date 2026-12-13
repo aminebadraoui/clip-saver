@@ -10,6 +10,8 @@ import uuid
 from datetime import datetime, timezone
 
 _ALLOWED_PROPS = {"plan", "price_id", "pack", "source"}
+# The PostHog project is shared between apps: every event says which app sent it.
+APP_NAME = "clip-saver"
 
 
 def capture(event: str, user_id, properties: dict | None = None, dedupe_key: str | None = None,
@@ -20,6 +22,7 @@ def capture(event: str, user_id, properties: dict | None = None, dedupe_key: str
         return False
     host = (os.getenv("POSTHOG_HOST") or "https://us.i.posthog.com").rstrip("/")
     props = {k: v for k, v in (properties or {}).items() if k in _ALLOWED_PROPS and v is not None}
+    props["app"] = APP_NAME
     body = {"api_key": key, "event": event, "distinct_id": str(user_id), "properties": props}
     if dedupe_key:
         # Same Stripe object => same event uuid, so PostHog drops webhook retries.

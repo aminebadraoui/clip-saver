@@ -8,6 +8,9 @@ export type EventProps = { plan?: string; price_id?: string; pack?: string; sour
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || 'https://us.i.posthog.com';
 
+// The PostHog project is shared between apps: every event says which app sent it.
+const APP_PROPS = { app: 'clip-saver' };
+
 let ready = false;
 
 export const analyticsEnabled = () => Boolean(KEY);
@@ -20,6 +23,7 @@ export function initAnalytics(): void {
         capture_pageview: false,
         person_profiles: 'identified_only',
     });
+    posthog.register(APP_PROPS);
     ready = true;
 }
 
@@ -28,7 +32,9 @@ export function identify(userId: string): void {
 }
 
 export function resetAnalytics(): void {
-    if (ready) posthog.reset();
+    if (!ready) return;
+    posthog.reset();
+    posthog.register(APP_PROPS); // reset() drops registered properties
 }
 
 export function track(event: FunnelEvent, props: EventProps = {}): void {
