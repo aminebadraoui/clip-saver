@@ -824,6 +824,11 @@ async def run_capture(request: CaptureRequest):
          print("DEBUG: Returning existing thumbnail")
          return JSONResponse({"url": f"/temp/{output_image_path.name}"})
 
+    if shutil.which("ffmpeg") is None:
+        # Deployment problem (ffmpeg not installed in the image), not a server bug: say so.
+        print("Thumbnail capture unavailable: ffmpeg not found on PATH")
+        raise HTTPException(status_code=503, detail="Thumbnail capture is unavailable: ffmpeg is not installed on the server")
+
     try:
         print("DEBUG: Starting capture process...")
         # 1. Get the streaming URL using yt-dlp
@@ -926,11 +931,14 @@ async def run_capture(request: CaptureRequest):
         else:
             raise Exception("Failed to generate thumbnail image after all attempts")
 
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Thumbnail capture error: {str(e)}")
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail="Failed to capture thumbnail")
+        # YouTube commonly refuses datacenter IPs (bot check); that is an upstream failure.
+        raise HTTPException(status_code=502, detail="Could not fetch the video frame from YouTube. Try again later.")
 
 @app.delete("/api/cleanup")
 async def cleanup_video(request: CleanupRequest, current_user: User = Depends(limited("cleanup"))):
