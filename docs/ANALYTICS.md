@@ -23,6 +23,7 @@ The PostHog project is shared between apps, so every event (web and backend) als
 
 ## Privacy rules
 
+- Funnel events only: session replay, heatmaps, surveys, dead clicks and web vitals are off in `lib/analytics.ts`, whatever the shared project's settings say.
 - `distinct_id` is the opaque DB user id. Never send email, name, clip URLs or titles.
 - Properties are limited to plan / price id, credits pack and source (backend drops anything else).
 - `purchase` carries a deterministic event uuid from the Stripe checkout id, so webhook retries are deduped by PostHog.

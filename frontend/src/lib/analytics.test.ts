@@ -30,4 +30,16 @@ describe('analytics app name', () => {
         expect(posthog.register.mock.invocationCallOrder[0])
             .toBeGreaterThan(posthog.reset.mock.invocationCallOrder[0]);
     });
+
+    it('sends funnel events only: no replay or heatmaps', async () => {
+        const { initAnalytics } = await import('./analytics');
+        initAnalytics();
+        expect(posthog.init.mock.calls[0][1]).toMatchObject({
+            autocapture: false,
+            disable_session_recording: true,
+            enable_heatmaps: false,
+            capture_dead_clicks: false,
+            capture_performance: false,
+        });
+    });
 });

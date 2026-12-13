@@ -21,6 +21,13 @@ export function initAnalytics(): void {
         api_host: HOST,
         autocapture: false,
         capture_pageview: false,
+        // Funnel events only. The shared project can switch these on remotely, and they
+        // would record page content (clip titles, URLs), so they are off here.
+        disable_session_recording: true,
+        disable_surveys: true,
+        enable_heatmaps: false,
+        capture_dead_clicks: false,
+        capture_performance: false,
         person_profiles: 'identified_only',
     });
     posthog.register(APP_PROPS);
