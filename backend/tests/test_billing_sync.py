@@ -27,6 +27,7 @@ def test_sync_sets_status_from_stripe(client, db, freeloader, monkeypatch):
     r = client.post("/billing/sync", headers=freeloader.headers)
 
     assert r.status_code == 200, r.text
+    assert "password_hash" not in r.text
     db.expire_all()
     user = db.get(User, freeloader.id)
     assert (user.subscription_status, user.subscription_id) == ("active", "sub_paid")

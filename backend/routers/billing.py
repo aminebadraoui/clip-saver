@@ -207,7 +207,7 @@ async def sync_subscription(
             await handle_subscription_change(sub)
             session.refresh(current_user)
             print(f"Synced subscription for user {current_user.id}: {sub['status']}")
-            return {"status": "synced", "user": current_user}
+            return {"status": "synced"}
         else:
              print(f"No subscriptions found for user {current_user.id}")
              return {"status": "no_subscription_found"}
