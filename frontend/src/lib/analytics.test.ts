@@ -39,7 +39,7 @@ describe('analytics app name', () => {
             disable_session_recording: true,
             enable_heatmaps: false,
             capture_dead_clicks: false,
-            capture_performance: false,
+            capture_performance: { web_vitals: false, network_timing: false },
         });
     });
 });

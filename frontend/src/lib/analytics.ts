@@ -27,7 +27,7 @@ export function initAnalytics(): void {
         disable_surveys: true,
         enable_heatmaps: false,
         capture_dead_clicks: false,
-        capture_performance: false,
+        capture_performance: { web_vitals: false, network_timing: false }, // `false` alone is ignored
         person_profiles: 'identified_only',
     });
     posthog.register(APP_PROPS);
