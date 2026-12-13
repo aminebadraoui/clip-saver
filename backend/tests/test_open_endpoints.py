@@ -174,3 +174,31 @@ def test_transcribe_limits_input_and_runs_for_subscriber(client, alice, monkeypa
     response = post("a.webm", b"x" * 10)
     assert response.status_code == 200 and response.json() == {"text": "hello"}
     assert len(calls) == 1
+
+
+def test_capture_without_ffmpeg_is_503_with_clear_detail(client, alice, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "TEMP_DIR", tmp_path)
+    monkeypatch.setattr(main.shutil, "which", lambda name: None)
+    body = {"videoId": "dQw4w9WgXcQ", "timestamp": 1}
+    r = client.post("/api/capture-thumbnail", json=body, headers=alice.headers)
+    assert r.status_code == 503
+    assert "ffmpeg" in r.json()["detail"]
+
+
+def test_capture_upstream_failure_is_502_not_500(client, alice, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "TEMP_DIR", tmp_path)
+    monkeypatch.setattr(main.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+
+    async def no_yt_dlp(*args, **kwargs):
+        raise FileNotFoundError("yt-dlp")
+
+    monkeypatch.setattr(main.asyncio, "create_subprocess_exec", no_yt_dlp)
+
+    class Boom:
+        def __init__(self, opts): pass
+        def download(self, urls): raise RuntimeError("Sign in to confirm you're not a bot")
+
+    monkeypatch.setattr(main.yt_dlp, "YoutubeDL", Boom)
+    body = {"videoId": "dQw4w9WgXcQ", "timestamp": 1}
+    r = client.post("/api/capture-thumbnail", json=body, headers=alice.headers)
+    assert r.status_code == 502
