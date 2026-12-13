@@ -124,6 +124,9 @@ origins = [
     # For now, adding common ones.
     # "*"  <- Removed invalid wildcard with credentials
 ]
+# The web app of this environment (dev is https://dev.clipcoba.com).
+if os.getenv("CLIENT_URL"):
+    origins.append(os.getenv("CLIENT_URL").rstrip("/"))
 
 app.add_middleware(
     CORSMiddleware,
