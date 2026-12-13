@@ -191,35 +191,25 @@ async def sync_subscription(
          return {"status": "no_customer_id"}
 
     try:
-        # Fetch latest subscription from Stripe
+        # Fetch subscriptions from Stripe (newest first)
         subscriptions = stripe.Subscription.list(
             customer=current_user.stripe_customer_id,
-            limit=1,
+            limit=10,
             status='all', # Include canceled/past due
-            expand=['data.default_payment_method']
         )
-        
-        if subscriptions.data:
-            sub = subscriptions.data[0]
-            # Update user
-            stripe_cancel_at = sub.get("cancel_at")
-            stripe_cancel_at_period_end = sub.get("cancel_at_period_end", False)
-            stripe_period_end = sub.get("current_period_end")
 
-            if stripe_cancel_at:
-                current_user.cancel_at_period_end = True
-                current_user.current_period_end = stripe_cancel_at
-            else:
-                current_user.cancel_at_period_end = stripe_cancel_at_period_end
-                current_user.current_period_end = stripe_period_end
-            
-            session.add(current_user)
-            session.commit()
+        if subscriptions.data:
+            # Newer StripeObject has no dict-style .get()
+            subs = [s.to_dict() for s in subscriptions.data]
+            # An abandoned newer checkout must not hide a paid subscription
+            sub = next((s for s in subs if s["status"] in ('active', 'trialing')), subs[0])
+            # Same mapping as the webhook, status included
+            await handle_subscription_change(sub)
             session.refresh(current_user)
-            print(f"Synced subscription for {current_user.email}: {sub.status}")
-            return {"status": "synced", "user": current_user}
+            print(f"Synced subscription for user {current_user.id}: {sub['status']}")
+            return {"status": "synced"}
         else:
-             print(f"No subscriptions found for {current_user.email}")
+             print(f"No subscriptions found for user {current_user.id}")
              return {"status": "no_subscription_found"}
 
     except Exception as e:
@@ -333,6 +323,9 @@ async def handle_subscription_change(subscription, event_type=None):
     stripe_cancel_at = subscription.get("cancel_at")
     stripe_cancel_at_period_end = subscription.get("cancel_at_period_end", False)
     stripe_period_end = subscription.get("current_period_end")
+    if not stripe_period_end:  # newer Stripe API versions keep it on the items
+        items = (subscription.get("items") or {}).get("data") or [{}]
+        stripe_period_end = items[0].get("current_period_end")
 
     if stripe_cancel_at:
         cancel_at_period_end = True

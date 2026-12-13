@@ -19,3 +19,5 @@ Date: 2026-12-08. Result: NOT YET PROVEN. Blocked on a PostHog key and PostHog A
 3. Walk sign-up, paywall view, `activated` as the test user; query PostHog and paste event names + timestamps here.
 
 Checklist line "Funnel events arrive in PostHog": NOT ready to tick.
+
+Update 2026-12-13: keys are set and capture is proven on dev, read-back still pending. See MNF-729.md.

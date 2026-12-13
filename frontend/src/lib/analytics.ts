@@ -8,6 +8,9 @@ export type EventProps = { plan?: string; price_id?: string; pack?: string; sour
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || 'https://us.i.posthog.com';
 
+// The PostHog project is shared between apps: every event says which app sent it.
+const APP_PROPS = { app: 'clip-saver' };
+
 let ready = false;
 
 export const analyticsEnabled = () => Boolean(KEY);
@@ -18,8 +21,16 @@ export function initAnalytics(): void {
         api_host: HOST,
         autocapture: false,
         capture_pageview: false,
+        // Funnel events only. The shared project can switch these on remotely, and they
+        // would record page content (clip titles, URLs), so they are off here.
+        disable_session_recording: true,
+        disable_surveys: true,
+        enable_heatmaps: false,
+        capture_dead_clicks: false,
+        capture_performance: { web_vitals: false, network_timing: false }, // `false` alone is ignored
         person_profiles: 'identified_only',
     });
+    posthog.register(APP_PROPS);
     ready = true;
 }
 
@@ -28,7 +39,9 @@ export function identify(userId: string): void {
 }
 
 export function resetAnalytics(): void {
-    if (ready) posthog.reset();
+    if (!ready) return;
+    posthog.reset();
+    posthog.register(APP_PROPS); // reset() drops registered properties
 }
 
 export function track(event: FunnelEvent, props: EventProps = {}): void {

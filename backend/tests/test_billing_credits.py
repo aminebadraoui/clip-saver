@@ -154,7 +154,7 @@ def test_purchase_event_has_no_pii(client, db, alice, monkeypatch):
     event = sent[0]
     assert event["event"] == "purchase"
     assert event["distinct_id"] == str(alice.id)
-    assert event["properties"] == {"pack": "basic", "source": "credits"}
+    assert event["properties"] == {"pack": "basic", "source": "credits", "app": "clip-saver"}
     assert db.get(User, alice.id).email not in json.dumps(event)
 
     # Stripe retry: nothing granted again, so no second event
