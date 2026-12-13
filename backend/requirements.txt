@@ -20,4 +20,4 @@ langchain-openai
 youtube-transcript-api
 replicate
 networkx
-sentry-sdk[fastapi]
+sentry-sdk[fastapi]>=2,<3
