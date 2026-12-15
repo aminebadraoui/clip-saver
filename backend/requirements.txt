@@ -5,7 +5,7 @@ python-multipart
 ffmpeg-python
 google-api-python-client
 python-dotenv
-sqlmodel
+sqlmodel<0.0.45
 SQLAlchemy<2.1
 alembic
 psycopg2-binary
